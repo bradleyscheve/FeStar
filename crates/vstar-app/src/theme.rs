@@ -1,7 +1,7 @@
 //! A calmer, more modern look than egui's defaults: roomier spacing,
 //! rounder corners and a neutral grey palette.
 
-use egui::{Color32, CornerRadius, Margin, Stroke, Theme, Vec2};
+use egui::{Color32, CornerRadius, Margin, RichText, Stroke, Theme, Vec2};
 
 /// The colour of a fitted model drawn over the data.
 pub const MODEL: Color32 = Color32::from_rgb(0xff, 0xb0, 0x3a);
@@ -371,4 +371,71 @@ pub fn switch(ui: &mut egui::Ui, on: &mut bool, label: &str) -> egui::Response {
         .circle_filled(egui::pos2(x, rect.center().y), r - 2.5, Color32::WHITE);
     ui.label(label);
     response.on_hover_text("Switch between dark and light mode")
+}
+
+/// One entry of a colour key: a coloured mark and what it means.
+pub enum KeyMark {
+    Dot(Color32),
+    Line(Color32),
+}
+
+/// A row of colour-key entries, placed under an analysis chart so the
+/// colours on it can be read.
+pub fn colour_key(ui: &mut egui::Ui, entries: &[(KeyMark, &str)]) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new("Key:").weak());
+        for (mark, text) in entries {
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(16.0, 12.0), egui::Sense::hover());
+            match mark {
+                KeyMark::Dot(c) => {
+                    ui.painter().circle_filled(rect.center(), 4.0, *c);
+                }
+                KeyMark::Line(c) => {
+                    ui.painter().line_segment(
+                        [rect.left_center(), rect.right_center()],
+                        Stroke::new(2.0, *c),
+                    );
+                }
+            }
+            ui.label(RichText::new(*text).weak());
+            ui.add_space(8.0);
+        }
+    });
+}
+
+/// A colour bar from `low_text` to `high_text`; `color_at` maps 0..=1 to the
+/// colour drawn there.
+pub fn gradient_key(
+    ui: &mut egui::Ui,
+    title: &str,
+    low_text: &str,
+    high_text: &str,
+    color_at: impl Fn(f64) -> Color32,
+) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(title).weak());
+        ui.label(RichText::new(low_text).weak());
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(180.0, 12.0), egui::Sense::hover());
+        const STEPS: usize = 60;
+        let w = rect.width() / STEPS as f32;
+        for i in 0..STEPS {
+            let x = rect.left() + i as f32 * w;
+            let t = (i as f64 + 0.5) / STEPS as f64;
+            ui.painter().rect_filled(
+                egui::Rect::from_min_size(
+                    egui::pos2(x, rect.top()),
+                    Vec2::new(w + 0.5, rect.height()),
+                ),
+                0.0,
+                color_at(t),
+            );
+        }
+        ui.painter().rect_stroke(
+            rect,
+            0.0,
+            Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color),
+            egui::StrokeKind::Inside,
+        );
+        ui.label(RichText::new(high_text).weak());
+    });
 }

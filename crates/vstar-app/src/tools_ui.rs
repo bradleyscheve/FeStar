@@ -872,6 +872,7 @@ impl VStarApp {
             .map(|(&t, &r)| [t, r])
             .collect();
         Plot::new("residuals")
+            .height((ui.available_height() - 36.0).max(100.0))
             .invert_y(true)
             .x_axis_label("Julian Date")
             .y_axis_label("Residual (mag)")
@@ -886,6 +887,19 @@ impl VStarApp {
                 );
                 plot_ui.hline(egui_plot::HLine::new("Zero", 0.0).color(theme::ACCENT));
             });
+        theme::colour_key(
+            ui,
+            &[
+                (
+                    theme::KeyMark::Dot(dot_color),
+                    "Residual of one observation",
+                ),
+                (
+                    theme::KeyMark::Line(theme::ACCENT),
+                    "Zero: the model itself",
+                ),
+            ],
+        );
     }
 }
 
@@ -1040,6 +1054,17 @@ fn show_spectrum(
                 plot_ui.vline(VLine::new("Selected", hit_x(h)).color(theme::ACCENT));
             }
         });
+    theme::colour_key(
+        ui,
+        &[
+            (theme::KeyMark::Line(line_color), "Spectrum"),
+            (theme::KeyMark::Dot(theme::ACCENT), "Ten strongest results"),
+            (
+                theme::KeyMark::Line(theme::ACCENT),
+                "Row selected in the table",
+            ),
+        ],
+    );
 
     ui.add_space(6.0);
     ui.label(RichText::new("Strongest results").strong());
@@ -1141,6 +1166,7 @@ fn show_wwz(
                     })
                     .collect();
                 Plot::new("wwz_map")
+                    .height((ui.available_height() - 90.0).max(160.0))
                     .x_axis_label("Julian Date (time centre of the window)")
                     .y_axis_label(y_name)
                     .show(ui, |plot_ui| {
@@ -1152,7 +1178,29 @@ fn show_wwz(
                                 .color(Color32::WHITE),
                         );
                     });
-                ui.label(RichText::new("Brighter means a stronger signal. White dots mark the strongest period at each time.").weak());
+                let max = t.stats.iter().map(|s| s.wwz).fold(0.0, f64::max);
+                theme::gradient_key(
+                    ui,
+                    "Colour key:",
+                    "no signal",
+                    &format!("strongest (WWZ {})", short(max)),
+                    viridis_like,
+                );
+                theme::colour_key(
+                    ui,
+                    &[(
+                        theme::KeyMark::Dot(Color32::WHITE),
+                        "Strongest period at each time",
+                    )],
+                );
+                ui.label(
+                    RichText::new(
+                        "Dark purple to pale yellow: the brighter a spot, the stronger a repeating signal \
+                         of that period around that time. Colours are scaled to the strongest value in this map.",
+                    )
+                    .weak()
+                    .small(),
+                );
             }
         }
         WwzPane::PeakPeriod => {
@@ -1172,6 +1220,7 @@ fn show_wwz(
                 .collect();
             let line_color = ui.visuals().strong_text_color();
             Plot::new("wwz_peak")
+                .height((ui.available_height() - 40.0).max(160.0))
                 .x_axis_label("Julian Date")
                 .y_axis_label(y_name)
                 .show(ui, |plot_ui| {
@@ -1184,6 +1233,19 @@ fn show_wwz(
                             .color(theme::ACCENT),
                     );
                 });
+            theme::colour_key(
+                ui,
+                &[
+                    (
+                        theme::KeyMark::Line(line_color),
+                        "Path of the strongest period",
+                    ),
+                    (
+                        theme::KeyMark::Dot(theme::ACCENT),
+                        "Strongest period at one time",
+                    ),
+                ],
+            );
         }
         WwzPane::Table => {
             egui::ScrollArea::vertical().show(ui, |ui| {
