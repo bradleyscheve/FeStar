@@ -1,7 +1,9 @@
 //! The Spectra tab: the most recent spectra of the star from the AAVSO
 //! spectroscopy database (AVSpec).
 
-use egui::RichText;
+use std::collections::HashSet;
+
+use egui::{Color32, RichText};
 use egui_plot::{HoverPosition, Line, Plot, PlotPoints};
 use vstar_core::http::ReqwestClient;
 use vstar_core::sources::avspec::{self, Record, SpectrumRow};
@@ -34,7 +36,28 @@ pub struct SpectraState {
     rows_asked: bool,
     /// A single spectrum fetched after a click on the light curve.
     one_task: Option<Task<Vec<Record>>>,
+    /// Spectra ticked in the Spectra tab, to compare.
+    selected: HashSet<u64>,
+    /// The spectra in the Spectra Comparison tab, oldest first, once it has
+    /// been opened.
+    pub compare: Option<Vec<u64>>,
+    /// Spectra unticked in the comparison list.
+    hidden: HashSet<u64>,
 }
+
+/// Line colours of the comparison chart, in the order spectra are added.
+const PALETTE: [Color32; 10] = [
+    Color32::from_rgb(66, 133, 244),  // blue
+    Color32::from_rgb(52, 199, 89),   // green
+    Color32::from_rgb(250, 204, 21),  // yellow
+    Color32::from_rgb(251, 146, 60),  // orange
+    Color32::from_rgb(239, 68, 68),   // red
+    Color32::from_rgb(168, 85, 247),  // purple
+    Color32::from_rgb(236, 72, 153),  // pink
+    Color32::from_rgb(34, 211, 238),  // cyan
+    Color32::from_rgb(160, 110, 70),  // brown
+    Color32::from_rgb(160, 160, 160), // grey
+];
 
 impl SpectraState {
     pub fn request(&mut self, ctx: &egui::Context, star: &str) {
@@ -190,7 +213,15 @@ impl VStarApp {
     }
 
     pub(crate) fn show_spectra_tab(&mut self, ui: &mut egui::Ui) {
+        let mut compare = false;
         ui.horizontal(|ui| {
+            compare = ui
+                .add_enabled(
+                    !self.spectra.records.is_empty(),
+                    egui::Button::new("Compare Spectra"),
+                )
+                .on_hover_text("Plot the ticked spectra together (all of them if none is ticked)")
+                .clicked();
             ui.label(
                 RichText::new(format!(
                     "Spectra of {} from the AAVSO spectroscopy database",
@@ -229,7 +260,14 @@ impl VStarApp {
                 for pair in self.spectra.records.chunks(2) {
                     ui.columns(2, |cols| {
                         for (col, record) in cols.iter_mut().zip(pair) {
-                            spectrum_plot(col, record, height, line_color, nm);
+                            spectrum_plot(
+                                col,
+                                record,
+                                height,
+                                line_color,
+                                nm,
+                                &mut self.spectra.selected,
+                            );
                         }
                     });
                     ui.add_space(8.0);
@@ -249,10 +287,112 @@ impl VStarApp {
         if more {
             self.spectra.request_more(ui.ctx());
         }
+        if compare {
+            self.open_comparison();
+        }
+    }
+
+    /// Open the Spectra Comparison tab with the ticked spectra, or all of
+    /// them when none is ticked.
+    fn open_comparison(&mut self) {
+        let s = &mut self.spectra;
+        let mut chosen: Vec<&Record> = s
+            .records
+            .iter()
+            .filter(|r| s.selected.is_empty() || s.selected.contains(&r.row.id))
+            .collect();
+        chosen.sort_by(|a, b| a.row.jd.total_cmp(&b.row.jd));
+        s.compare = Some(chosen.iter().map(|r| r.row.id).collect());
+        s.hidden.clear();
+        self.tab = crate::app::Tab::SpectraComparison;
+    }
+
+    pub(crate) fn show_comparison_tab(&mut self, ui: &mut egui::Ui) {
+        let nm = self.settings.spectrum_nm;
+        let s = &mut self.spectra;
+        let ids = s.compare.clone().unwrap_or_default();
+        let records: Vec<&Record> = ids
+            .iter()
+            .filter_map(|id| s.records.iter().find(|r| r.row.id == *id))
+            .collect();
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(format!("Spectra Comparison of {}", s.star)).strong());
+            ui.label(RichText::new("Oldest to newest. Untick a spectrum to hide it.").weak());
+        });
+        if records.is_empty() {
+            ui.label("No spectra to compare. Load spectra in the Spectra tab first.");
+            return;
+        }
+        let (scale, unit) = if nm { (0.1, "nm") } else { (1.0, "Å") };
+        let list_height = 24.0 * records.len() as f32 + 40.0;
+        let plot_height = (ui.available_height() - list_height).max(160.0);
+        Plot::new(("spectra_comparison", s.star.clone()))
+            .height(plot_height)
+            .x_axis_label(format!("Wavelength ({unit})"))
+            .y_axis_label("Flux")
+            .allow_scroll(false)
+            .label_formatter(move |pos| match pos {
+                HoverPosition::NearDataPoint {
+                    plot_name,
+                    position,
+                    ..
+                } => Some(format!(
+                    "{plot_name}\n{:.1} {unit}\nflux {:.4}",
+                    position.x, position.y
+                )),
+                HoverPosition::Elsewhere { position } => {
+                    Some(format!("{:.1} {unit}\nflux {:.4}", position.x, position.y))
+                }
+            })
+            .show(ui, |plot| {
+                for (i, r) in records.iter().enumerate() {
+                    if s.hidden.contains(&r.row.id) {
+                        continue;
+                    }
+                    let points: PlotPoints = r
+                        .spectrum
+                        .wavelengths
+                        .iter()
+                        .zip(&r.spectrum.flux)
+                        .map(|(w, f)| [*w * scale, *f])
+                        .collect();
+                    plot.line(
+                        Line::new(describe(r), points)
+                            .color(PALETTE[i % PALETTE.len()])
+                            .width(1.4),
+                    );
+                }
+            });
+        ui.add_space(6.0);
+        ui.label(RichText::new("Spectra").strong());
+        for (i, r) in records.iter().enumerate() {
+            ui.horizontal(|ui| {
+                let mut shown = !s.hidden.contains(&r.row.id);
+                if ui.checkbox(&mut shown, "").changed() {
+                    if shown {
+                        s.hidden.remove(&r.row.id);
+                    } else {
+                        s.hidden.insert(r.row.id);
+                    }
+                }
+                let (swatch, _) =
+                    ui.allocate_exact_size(egui::vec2(22.0, 10.0), egui::Sense::hover());
+                ui.painter()
+                    .rect_filled(swatch, 2.0, PALETTE[i % PALETTE.len()]);
+                ui.label(describe(r));
+            });
+        }
     }
 }
 
-fn spectrum_plot(ui: &mut egui::Ui, record: &Record, height: f32, color: egui::Color32, nm: bool) {
+fn spectrum_plot(
+    ui: &mut egui::Ui,
+    record: &Record,
+    height: f32,
+    color: egui::Color32,
+    nm: bool,
+    selected: &mut HashSet<u64>,
+) {
     ui.horizontal(|ui| {
         ui.label(RichText::new(describe(record)).strong());
         ui.hyperlink_to("AVSpec ↗", spectra::page_url(record.row.id));
@@ -266,7 +406,7 @@ fn spectrum_plot(ui: &mut egui::Ui, record: &Record, height: f32, color: egui::C
         .zip(&s.flux)
         .map(|(w, f)| [*w * scale, *f])
         .collect();
-    Plot::new(("spectrum", record.row.id))
+    let shown = Plot::new(("spectrum", record.row.id))
         .height(height)
         .x_axis_label(format!("Wavelength ({unit})"))
         .label_formatter(move |pos| {
@@ -283,4 +423,50 @@ fn spectrum_plot(ui: &mut egui::Ui, record: &Record, height: f32, color: egui::C
         .show(ui, |plot| {
             plot.line(Line::new("spectrum", points).color(theme::ACCENT.lerp_to_gamma(color, 0.5)));
         });
+    selection_box(ui, shown.response.rect, record.row.id, selected);
+}
+
+/// A checkbox at the top left of a chart. It shows while the pointer is over
+/// the chart, and stays once ticked.
+fn selection_box(ui: &mut egui::Ui, chart: egui::Rect, id: u64, selected: &mut HashSet<u64>) {
+    let ticked = selected.contains(&id);
+    let over = ui.rect_contains_pointer(chart);
+    let rect = egui::Rect::from_min_size(chart.min + egui::vec2(8.0, 8.0), egui::vec2(20.0, 20.0));
+    let response = ui.interact(
+        rect,
+        ui.scope_id().with(("spectrum_select", id)),
+        egui::Sense::click(),
+    );
+    if response.clicked() {
+        if ticked {
+            selected.remove(&id);
+        } else {
+            selected.insert(id);
+        }
+    }
+    if !(ticked || over || response.hovered()) {
+        return;
+    }
+    let visuals = ui.visuals();
+    let ink = visuals.strong_text_color();
+    let painter = ui.painter();
+    painter.rect(
+        rect,
+        3.0,
+        visuals.extreme_bg_color,
+        egui::Stroke::new(1.2, ink),
+        egui::StrokeKind::Inside,
+    );
+    if selected.contains(&id) {
+        let tick = [
+            rect.min + egui::vec2(4.5, 10.5),
+            rect.min + egui::vec2(8.5, 15.0),
+            rect.min + egui::vec2(15.5, 5.5),
+        ];
+        painter.line(
+            tick.to_vec(),
+            egui::Stroke::new(2.5, egui::Color32::from_rgb(64, 138, 245)),
+        );
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand);
 }

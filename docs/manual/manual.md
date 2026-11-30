@@ -142,6 +142,23 @@ FeStar opens the **Spectra** tab and shows that spectrum first. The icon has a w
 
 > **Note.** The icons in the picture are an example. The positions and dates are not real AVSpec spectra.
 
+#### Compare spectra
+
+Use **Compare Spectra** to draw several spectra on one chart.
+
+1. In the **Spectra** tab, put the pointer on a chart. A check box shows at the top left of the chart.
+2. Click the check box of each spectrum you want. The check box stays on when it is ticked.
+3. Click **Compare Spectra** at the top left of the tab. If you tick no spectrum, FeStar uses all of them.
+
+FeStar opens the **Spectra Comparison** tab. It has one large chart. The oldest spectrum is first. The lines have these colours in order: blue, green, yellow, orange, red, purple, pink, cyan, brown, grey.
+
+Under the chart is a list of the spectra. Each row has a check box, the colour of the line, the observer, the date, the resolution and the exposure time.
+
+1. To hide a spectrum, clear its check box.
+2. To show it again, tick the check box.
+
+All spectra start ticked. The chart uses the flux values as they are, with no scaling, so spectra with different flux scales can be far apart.
+
 #### Other controls in the Spectra tab
 
 | Control | What it does |
