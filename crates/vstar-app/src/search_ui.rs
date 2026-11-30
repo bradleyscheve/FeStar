@@ -442,6 +442,17 @@ impl VStarApp {
                     plot_ui.vline(VLine::new("Selected", x_of(h.frequency)).color(theme::ACCENT));
                 }
             });
+        theme::colour_key(
+            ui,
+            &[
+                (theme::KeyMark::Line(line_color), "Power spectrum"),
+                (theme::KeyMark::Dot(theme::ACCENT), "Ten strongest peaks"),
+                (
+                    theme::KeyMark::Line(theme::ACCENT),
+                    "Row selected in the table",
+                ),
+            ],
+        );
 
         ui.add_space(6.0);
         ui.label(RichText::new("Strongest peaks").strong());
