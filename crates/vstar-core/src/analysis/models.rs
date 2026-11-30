@@ -409,9 +409,12 @@ impl Spline {
         };
         let h = self.x[i + 1] - self.x[i];
         let (a, b) = ((self.x[i + 1] - t) / h, (t - self.x[i]) / h);
-        a * self.y[i]
+        let v = a * self.y[i]
             + b * self.y[i + 1]
-            + ((a * a * a - a) * self.m[i] + (b * b * b - b) * self.m[i + 1]) * h * h / 6.0
+            + ((a * a * a - a) * self.m[i] + (b * b * b - b) * self.m[i + 1]) * h * h / 6.0;
+        // Observations close together in time make a natural spline swing far
+        // outside the data. Keep each piece between its two knots.
+        v.clamp(self.y[i].min(self.y[i + 1]), self.y[i].max(self.y[i + 1]))
     }
 }
 

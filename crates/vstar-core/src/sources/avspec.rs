@@ -245,13 +245,22 @@ pub fn latest(http: &dyn HttpClient, name: &str, skip: usize, count: usize) -> R
             name.trim()
         )));
     }
-    rows.into_iter()
-        .skip(skip)
-        .take(count)
+    fetch(
+        http,
+        &rows[skip.min(rows.len())..rows.len().min(skip + count)],
+    )
+}
+
+/// Download and read the spectra of the given rows.
+pub fn fetch(http: &dyn HttpClient, rows: &[SpectrumRow]) -> Result<Vec<Record>> {
+    rows.iter()
         .map(|row| {
             let bytes = download(http, row.id)?;
             let spectrum = spectra::parse_fits(&bytes, row.id)?;
-            Ok(Record { row, spectrum })
+            Ok(Record {
+                row: row.clone(),
+                spectrum,
+            })
         })
         .collect()
 }
