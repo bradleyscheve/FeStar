@@ -20,6 +20,7 @@ use crate::vsp_ui::VspState;
 use crate::{light_curve, theme};
 
 const BAA_DATABASE_URL: &str = "https://britastro.org/vssdb/data.php";
+const MANUAL_URL: &str = "https://github.com/bradleyscheve/FeStar/blob/main/docs/manual/manual.md";
 const MAX_RECENT: usize = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -663,11 +664,17 @@ impl VStarApp {
                     ui.close();
                 }
                 ui.separator();
-                ui.checkbox(&mut self.settings.calendar_axis, "Calendar dates on the chart");
-                ui.checkbox(&mut self.settings.spectrum_nm, "Spectrum wavelengths in nm (not Å)");
+                ui.checkbox(
+                    &mut self.settings.calendar_axis,
+                    "Calendar dates on the chart",
+                );
+                ui.checkbox(
+                    &mut self.settings.spectrum_nm,
+                    "Spectrum wavelengths in nm (not Å)",
+                );
             });
             ui.menu_button("Help", |ui| {
-                ui.hyperlink_to("VStar user manual", "https://aavso.github.io/VStar/docs/vstar/release/user_manual/VStarUserManual.pdf");
+                ui.hyperlink_to("FeStar user manual", MANUAL_URL);
                 ui.hyperlink_to("AAVSO VSX catalogue", "https://vsx.aavso.org/");
                 ui.hyperlink_to("BAA VSS database", BAA_DATABASE_URL);
                 ui.separator();
@@ -677,7 +684,11 @@ impl VStarApp {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let mut dark = ui.visuals().dark_mode;
                 if theme::switch(ui, &mut dark, "Dark mode").changed() {
-                    self.settings.theme = if dark { ThemeChoice::Dark } else { ThemeChoice::Light };
+                    self.settings.theme = if dark {
+                        ThemeChoice::Dark
+                    } else {
+                        ThemeChoice::Light
+                    };
                     apply_theme(ui.ctx(), self.settings.theme);
                 }
             });

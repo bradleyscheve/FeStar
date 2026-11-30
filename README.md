@@ -42,6 +42,10 @@ can follow.
 - Light, dark or follow-Windows theme. Recent stars and settings are
   remembered between runs.
 
+## Manual
+
+The [FeStar user manual](docs/manual/manual.md) walks through each step of an analysis, with screenshots. It is written in ASD-STE100 Simplified Technical English and uses RR Lyr as the example star. Help > FeStar user manual opens it.
+
 ## Getting the Windows app
 
 Every push to `main` builds the Windows app in GitHub Actions. Open the latest
