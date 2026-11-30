@@ -228,7 +228,17 @@ pub fn show(ui: &mut egui::Ui, ds: &Dataset, opts: &Options) {
             Some(format!("{axis} {:.4}\nMag {:.3}", position.x, position.y))
         }
     });
-    if opts.reset_view {
+    // As in VStar: drag with the left button to zoom into the box, and drag
+    // leftward to zoom back out to the whole curve. Panning moves to the
+    // right button; the scroll wheel still zooms.
+    plot = plot
+        .boxed_zoom_pointer_button(egui::PointerButton::Primary)
+        .pan_pointer_button(egui::PointerButton::Secondary);
+    let zoom_out_flag = ui.scope_id().with(("zoom_out_pending", phase_mode));
+    let zoom_out_pending = ui
+        .data_mut(|d| d.remove_temp::<bool>(zoom_out_flag))
+        .unwrap_or(false);
+    if opts.reset_view || zoom_out_pending {
         plot = plot.reset();
     }
     let overlay = if phase_mode { None } else { opts.overlay };
@@ -246,7 +256,7 @@ pub fn show(ui: &mut egui::Ui, ds: &Dataset, opts: &Options) {
     }
 
     let bar_color = ui.visuals().weak_text_color().gamma_multiply(0.6);
-    plot.show(ui, |plot_ui| {
+    let response = plot.show(ui, |plot_ui| {
         for bar in error_bars {
             plot_ui.line(
                 Line::new("Error bars", PlotPoints::new(bar.to_vec()))
@@ -267,4 +277,26 @@ pub fn show(ui: &mut egui::Ui, ds: &Dataset, opts: &Options) {
             );
         }
     });
+    if is_leftward_drag(&response.response, ui, zoom_out_flag.with("start")) {
+        ui.data_mut(|d| d.insert_temp(zoom_out_flag, true));
+        ui.request_repaint();
+    }
+}
+
+/// Whether the left button was just released after a drag towards the left.
+/// The drag's start is remembered under `start_id`, as egui forgets it once
+/// the button is up.
+fn is_leftward_drag(response: &egui::Response, ui: &egui::Ui, start_id: egui::Id) -> bool {
+    const MIN_DISTANCE: f32 = 12.0;
+    if response.drag_started_by(egui::PointerButton::Primary)
+        && let Some(pos) = response.interact_pointer_pos()
+    {
+        ui.data_mut(|d| d.insert_temp(start_id, pos));
+    }
+    if !response.drag_stopped_by(egui::PointerButton::Primary) {
+        return false;
+    }
+    let start = ui.data_mut(|d| d.remove_temp::<egui::Pos2>(start_id));
+    let end = ui.input(|i| i.pointer.latest_pos());
+    matches!((start, end), (Some(s), Some(e)) if e.x < s.x - MIN_DISTANCE)
 }
