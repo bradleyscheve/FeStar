@@ -55,6 +55,8 @@ pub enum Tab {
     Model,
     /// Recent spectra from the AAVSO spectroscopy database.
     Spectra,
+    /// Several spectra drawn together.
+    SpectraComparison,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1040,6 +1042,9 @@ impl VStarApp {
             if self.spectra.opened {
                 ui.selectable_value(&mut self.tab, Tab::Spectra, "Spectra");
             }
+            if self.spectra.compare.is_some() {
+                ui.selectable_value(&mut self.tab, Tab::SpectraComparison, "Spectra Comparison");
+            }
             if let (Tab::PhasePlot, Some((period, epoch))) = (self.tab, self.phase.active) {
                 ui.separator();
                 ui.label(RichText::new(format!("Period {period} d, epoch JD {epoch:.4}")).weak());
@@ -1190,6 +1195,7 @@ impl eframe::App for VStarApp {
                 Tab::Tool => self.show_tool_results(ui),
                 Tab::Model => self.show_model_tab(ui),
                 Tab::Spectra => self.show_spectra_tab(ui),
+                Tab::SpectraComparison => self.show_comparison_tab(ui),
             }
         });
     }
