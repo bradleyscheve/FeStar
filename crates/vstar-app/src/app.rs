@@ -1066,7 +1066,14 @@ impl VStarApp {
                 light_curve::Mode::Phase { .. } => None,
             },
         };
-        light_curve::show(ui, ds, &opts);
+        let name = ds.star.name.clone();
+        let clicked = light_curve::show(ui, ds, &opts, self.spectra.marks());
+        if matches!(mode, light_curve::Mode::Time) {
+            self.spectra.ensure_rows(ui.ctx(), &name);
+        }
+        if let Some(id) = clicked {
+            self.open_spectrum(ui.ctx(), id);
+        }
     }
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {

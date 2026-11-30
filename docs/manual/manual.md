@@ -101,7 +101,7 @@ After a star loads, the star card shows its type, its spectral type, the number 
 
 | Button | What it does |
 |---|---|
-| **Spectra** | Loads the four newest AAVSO spectra of the star in a new tab. |
+| **Spectra** | Loads the four newest AAVSO spectra of the star in a new tab ([section 3.5](#35-spectra)). |
 | **VSP** | Opens the AAVSO chart for the star. |
 | **VSX** | Opens the VSX page of the star. |
 | **Stellarium** | Points Stellarium at the star. |
@@ -112,6 +112,46 @@ The Stellarium and NINA buttons need the program locations in **File > Preferenc
 ### 3.4 One tab for each star
 
 Each star has its own tab at the top. To change stars, click the tab. To close a star, click the **×** in its tab. The filters stay the same when you load a new star.
+
+### 3.5 Spectra
+
+A spectrum shows how the light of a star divides into colours (wavelengths). FeStar gets spectra from the AAVSO spectroscopy database (AVSpec).
+
+**Function.** The **Spectra** tab shows spectra of the star. Each spectrum has its own chart. The chart shows flux against wavelength.
+
+**Uses.** Use a spectrum to see the lines of the star and to see its type. Compare the spectra with the light curve to see what the star did at that time.
+
+#### Open the Spectra tab from the star card
+
+1. Load a star ([section 3.1](#31-load-from-the-aavso-international-database)).
+2. In the star card, click **Spectra**.
+
+FeStar shows a **Spectra** tab. It has the four newest spectra of the star in two columns. Each chart has the observer code, the date, the resolution (R) and the exposure time. The link **AVSpec ↗** opens the page of that spectrum on the AAVSO website.
+
+#### Open a spectrum from the light curve
+
+When AVSpec has spectra of the star, FeStar puts a small icon along the top of the light curve. Each icon is at the time of one spectrum.
+
+![Spectrum icons along the top of the light curve](images/34-spectrum-icons.png)
+
+1. Look along the top of the **Light curve** tab. Find an icon (1).
+2. Put the pointer on the icon. FeStar shows the date, the JD and the observer.
+3. Click the icon (2).
+
+FeStar opens the **Spectra** tab and shows that spectrum first. The icon has a white outline in dark mode and a dark outline in light mode. The icons stay at their times when you zoom or pan the chart. If the star has no spectra, or FeStar cannot reach AVSpec, no icons show.
+
+> **Note.** The icons in the picture are an example. The positions and dates are not real AVSpec spectra.
+
+#### Other controls in the Spectra tab
+
+| Control | What it does |
+|---|---|
+| **Reload** | Gets the four newest spectra again. |
+| **Load more** | Gets the next four spectra. When there are no more, FeStar shows a message. |
+| **Open AVSpec ↗** | Opens the AVSpec search page. |
+| **View > Spectrum wavelengths in nm (not Å)** | Changes the unit of the wavelength axis between ångström (Å) and nanometre (nm). |
+
+To see the value at a point, put the pointer on the chart. FeStar shows the wavelength and the flux.
 
 ---
 

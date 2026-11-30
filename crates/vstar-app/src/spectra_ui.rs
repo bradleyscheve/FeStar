@@ -4,7 +4,7 @@
 use egui::RichText;
 use egui_plot::{HoverPosition, Line, Plot, PlotPoints};
 use vstar_core::http::ReqwestClient;
-use vstar_core::sources::avspec::{self, Record};
+use vstar_core::sources::avspec::{self, Record, SpectrumRow};
 use vstar_core::spectra;
 
 use crate::app::VStarApp;
@@ -27,6 +27,13 @@ pub struct SpectraState {
     star: String,
     /// Whether the tab has been opened for this star.
     pub opened: bool,
+    /// Every spectrum AVSpec lists for the star, newest first. The light
+    /// curve marks their dates.
+    rows: Vec<SpectrumRow>,
+    rows_task: Option<Task<Vec<SpectrumRow>>>,
+    rows_asked: bool,
+    /// A single spectrum fetched after a click on the light curve.
+    one_task: Option<Task<Vec<Record>>>,
 }
 
 impl SpectraState {
@@ -50,6 +57,14 @@ impl SpectraState {
     /// Fetch the next few spectra after those already shown.
     fn request_more(&mut self, ctx: &egui::Context) {
         let name = self.star.clone();
+        let shown: Vec<u64> = self.records.iter().map(|r| r.row.id).collect();
+        let next: Vec<SpectrumRow> = self
+            .rows
+            .iter()
+            .filter(|r| !shown.contains(&r.id))
+            .take(COUNT)
+            .cloned()
+            .collect();
         let skip = self.records.len();
         self.error = None;
         self.more_task = Some(Task::spawn(
@@ -57,9 +72,36 @@ impl SpectraState {
             format!("Loading more spectra of {name} from AVSpec"),
             move |_| {
                 let http = ReqwestClient::new()?;
-                avspec::latest(&http, &name, skip, COUNT)
+                if next.is_empty() {
+                    avspec::latest(&http, &name, skip, COUNT)
+                } else {
+                    avspec::fetch(&http, &next)
+                }
             },
         ));
+    }
+
+    /// Ask AVSpec, once for each star, which spectra exist.
+    pub fn ensure_rows(&mut self, ctx: &egui::Context, star: &str) {
+        if self.rows_asked || star.trim().is_empty() {
+            return;
+        }
+        self.rows_asked = true;
+        self.star = star.to_string();
+        let name = star.to_string();
+        self.rows_task = Some(Task::spawn(
+            ctx,
+            format!("Looking for spectra of {name}"),
+            move |_| {
+                let http = ReqwestClient::new()?;
+                avspec::search(&http, &name)
+            },
+        ));
+    }
+
+    /// The spectra to mark on the light curve.
+    pub fn marks(&self) -> &[SpectrumRow] {
+        &self.rows
     }
 
     pub fn reset(&mut self) {
@@ -80,7 +122,50 @@ fn describe(record: &Record) -> String {
 }
 
 impl VStarApp {
+    /// Show one spectrum, fetching it first if it is not loaded yet.
+    pub(crate) fn open_spectrum(&mut self, ctx: &egui::Context, id: u64) {
+        if self.spectra.records.iter().any(|r| r.row.id == id) {
+            self.spectra.opened = true;
+            self.tab = crate::app::Tab::Spectra;
+            return;
+        }
+        let Some(row) = self.spectra.rows.iter().find(|r| r.id == id).cloned() else {
+            return;
+        };
+        self.spectra.error = None;
+        self.spectra.one_task = Some(Task::spawn(
+            ctx,
+            format!("Loading the spectrum of {}", row.date),
+            move |_| {
+                let http = ReqwestClient::new()?;
+                avspec::fetch(&http, &[row])
+            },
+        ));
+    }
+
     pub(crate) fn poll_spectra(&mut self) {
+        if let Some(result) = self.spectra.rows_task.as_ref().and_then(Task::poll) {
+            self.spectra.rows_task = None;
+            // No list is not an error worth showing: the star may simply
+            // have no spectra, or AVSpec may be out of reach.
+            if let Ok(rows) = result {
+                self.spectra.rows = rows;
+            }
+        }
+        if let Some(result) = self.spectra.one_task.as_ref().and_then(Task::poll) {
+            self.spectra.one_task = None;
+            self.spectra.opened = true;
+            self.tab = crate::app::Tab::Spectra;
+            match result {
+                Ok(mut one) => {
+                    for rec in one.drain(..) {
+                        self.spectra.records.retain(|r| r.row.id != rec.row.id);
+                        self.spectra.records.insert(0, rec);
+                    }
+                }
+                Err(e) => self.spectra.error = Some(e.to_string()),
+            }
+        }
         if let Some(result) = self.spectra.more_task.as_ref().and_then(Task::poll) {
             self.spectra.more_task = None;
             match result {
@@ -108,12 +193,12 @@ impl VStarApp {
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new(format!(
-                    "Most recent spectra of {} from the AAVSO spectroscopy database",
+                    "Spectra of {} from the AAVSO spectroscopy database",
                     self.spectra.star
                 ))
                 .strong(),
             );
-            if self.spectra.task.is_some() {
+            if self.spectra.task.is_some() || self.spectra.one_task.is_some() {
                 ui.spinner();
             } else if ui.small_button("Reload").clicked() {
                 let star = self.spectra.star.clone();

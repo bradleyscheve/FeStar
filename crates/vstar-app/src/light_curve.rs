@@ -5,6 +5,7 @@ use std::collections::HashSet;
 
 use egui_plot::{HoverPosition, Legend, Line, MarkerShape, Plot, PlotPoints, Points};
 use vstar_core::analysis::phase;
+use vstar_core::sources::avspec::SpectrumRow;
 use vstar_core::{Dataset, Validation, bands, time};
 
 use crate::theme;
@@ -64,7 +65,12 @@ fn x_positions(mode: Mode, jd: f64) -> impl Iterator<Item = f64> {
     std::iter::once(first).chain(second)
 }
 
-pub fn show(ui: &mut egui::Ui, ds: &Dataset, opts: &Options) {
+pub fn show(
+    ui: &mut egui::Ui,
+    ds: &Dataset,
+    opts: &Options,
+    spectra: &[SpectrumRow],
+) -> Option<u64> {
     let mut series: Vec<(Series, Points<'static>)> = Vec::new();
     let mut error_bars: Vec<[[f64; 2]; 2]> = Vec::new();
 
@@ -160,6 +166,10 @@ pub fn show(ui: &mut egui::Ui, ds: &Dataset, opts: &Options) {
     let observations = &ds.observations;
 
     let phase_mode = matches!(opts.mode, Mode::Phase { .. });
+    // While the pointer is on a spectrum icon, the plot's own hover label
+    // shows the spectrum's details (set by `spectrum_marks` last frame).
+    let hover_key = ui.scope_id().with("spectrum_hover_text");
+    let hover_spectrum: Option<String> = ui.data(|d| d.get_temp(hover_key));
     let calendar_axis = opts.calendar_axis && !phase_mode;
     let mut plot = Plot::new(if phase_mode {
         "phase_plot"
@@ -188,6 +198,7 @@ pub fn show(ui: &mut egui::Ui, ds: &Dataset, opts: &Options) {
         }
     })
     .label_formatter(move |pos| match pos {
+        _ if hover_spectrum.is_some() => hover_spectrum.clone(),
         HoverPosition::NearDataPoint {
             plot_name, index, ..
         } => {
@@ -281,6 +292,120 @@ pub fn show(ui: &mut egui::Ui, ds: &Dataset, opts: &Options) {
         ui.data_mut(|d| d.insert_temp(zoom_out_flag, true));
         ui.request_repaint();
     }
+    if phase_mode {
+        return None;
+    }
+    spectrum_marks(ui, &response.transform, spectra)
+}
+
+/// The icon for a spectrum, in the outline colour that suits the theme.
+fn spectrum_icon(ui: &egui::Ui, dark: bool) -> egui::TextureHandle {
+    let key = ui.scope_id().with(("spectrum_icon", dark));
+    if let Some(tex) = ui.data(|d| d.get_temp::<egui::TextureHandle>(key)) {
+        return tex;
+    }
+    let bytes: &[u8] = if dark {
+        include_bytes!("../assets/spectrum_icon_white_lines.png")
+    } else {
+        include_bytes!("../assets/spectrum_icon_dark_lines.png")
+    };
+    let img = image::load_from_memory(bytes)
+        .expect("built-in icon")
+        .to_rgba8();
+    let size = [img.width() as usize, img.height() as usize];
+    let color = egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw());
+    let tex = ui
+        .ctx()
+        .load_texture("spectrum_icon", color, egui::TextureOptions::LINEAR);
+    ui.data_mut(|d| d.insert_temp(key, tex.clone()));
+    tex
+}
+
+/// Draw an icon along the top of the plot at the time of each spectrum.
+/// Returns the AVSpec id of the one that was clicked.
+fn spectrum_marks(
+    ui: &mut egui::Ui,
+    transform: &egui_plot::PlotTransform,
+    spectra: &[SpectrumRow],
+) -> Option<u64> {
+    if spectra.is_empty() {
+        return None;
+    }
+    let dark = ui.visuals().dark_mode;
+    let tex = spectrum_icon(ui, dark);
+    let frame = *transform.frame();
+    let painter = ui.painter().with_clip_rect(frame);
+    let (fill, edge) = if dark {
+        (
+            egui::Color32::from_rgba_unmultiplied(30, 30, 30, 235),
+            egui::Color32::from_gray(120),
+        )
+    } else {
+        (
+            egui::Color32::from_rgba_unmultiplied(250, 250, 250, 240),
+            egui::Color32::from_gray(150),
+        )
+    };
+    let mut clicked = None;
+    let mut hovered_tip: Option<String> = None;
+    for row in spectra {
+        let x = transform
+            .position_from_point(&egui_plot::PlotPoint::new(row.jd, 0.0))
+            .x;
+        if x < frame.left() + 12.0 || x > frame.right() - 12.0 {
+            continue;
+        }
+        let rect =
+            egui::Rect::from_center_size(egui::pos2(x, frame.top() + 20.0), egui::vec2(30.0, 30.0));
+        let response = ui.interact(
+            rect,
+            ui.scope_id().with(("spectrum_mark", row.id)),
+            egui::Sense::click(),
+        );
+        let fill = if response.hovered() {
+            fill.gamma_multiply(1.0).blend(edge.gamma_multiply(0.35))
+        } else {
+            fill
+        };
+        painter.rect(
+            rect,
+            4.0,
+            fill,
+            egui::Stroke::new(1.0, edge),
+            egui::StrokeKind::Inside,
+        );
+        painter.image(
+            tex.id(),
+            rect.shrink(3.0),
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            egui::Color32::WHITE,
+        );
+        let tip = format!(
+            "Spectrum\n{}  JD {:.1}\nObserver {}\nClick to open the spectrum",
+            row.date, row.jd, row.observer
+        );
+        if response.hovered() {
+            hovered_tip = Some(tip);
+        }
+        if response
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .clicked()
+        {
+            clicked = Some(row.id);
+        }
+    }
+    let key = ui.scope_id().with("spectrum_hover_text");
+    let had = ui.data(|d| d.get_temp::<String>(key));
+    if had != hovered_tip {
+        ui.data_mut(|d| match &hovered_tip {
+            Some(t) => {
+                d.insert_temp(key, t.clone());
+            }
+            None => d.remove::<String>(key),
+        });
+        ui.request_repaint();
+    }
+    clicked
 }
 
 /// Whether the left button was just released after a drag towards the left.
