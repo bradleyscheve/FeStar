@@ -686,7 +686,7 @@ impl VStarApp {
 
     fn side_panel(&mut self, ui: &mut egui::Ui) {
         let busy = self.job.is_some();
-        ui.add_space(8.0);
+        ui.add_space(4.0);
 
         theme::card(ui).show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -800,7 +800,7 @@ impl VStarApp {
         });
 
         let Some(ds) = &self.dataset else { return };
-        ui.add_space(8.0);
+        ui.add_space(4.0);
         theme::card(ui).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
@@ -924,7 +924,7 @@ impl VStarApp {
                 });
         });
 
-        ui.add_space(8.0);
+        ui.add_space(4.0);
         let mut band_changed = false;
         theme::card(ui).show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -1124,6 +1124,11 @@ impl eframe::App for VStarApp {
         egui::Panel::top("menu").show(ui, |ui| self.top_bar(ui));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
         egui::Panel::left("controls")
+            .frame(
+                egui::Frame::new()
+                    .fill(ui.visuals().panel_fill)
+                    .inner_margin(egui::Margin::symmetric(2, 4)),
+            )
             .resizable(true)
             .default_size(300.0)
             .min_size(240.0)
