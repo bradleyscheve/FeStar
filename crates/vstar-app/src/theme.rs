@@ -57,8 +57,8 @@ pub fn card(ui: &egui::Ui) -> egui::Frame {
     egui::Frame::new()
         .fill(ui.visuals().window_fill)
         .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
-        .corner_radius(CornerRadius::same(10))
-        .inner_margin(Margin::same(12))
+        .corner_radius(CornerRadius::same(3))
+        .inner_margin(Margin::same(8))
 }
 
 /// Plot colour for a band, adjusted so dark VStar colours stay visible on
