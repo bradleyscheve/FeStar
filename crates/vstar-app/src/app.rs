@@ -1127,7 +1127,7 @@ impl eframe::App for VStarApp {
             .frame(
                 egui::Frame::new()
                     .fill(ui.visuals().panel_fill)
-                    .inner_margin(egui::Margin::same(4)),
+                    .inner_margin(egui::Margin::symmetric(2, 4)),
             )
             .resizable(true)
             .default_size(300.0)
