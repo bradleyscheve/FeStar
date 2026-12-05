@@ -43,6 +43,53 @@ pub struct SpectraState {
     pub compare: Option<Vec<u64>>,
     /// Spectra unticked in the comparison list.
     hidden: HashSet<u64>,
+    /// The spectrum under the pointer in the comparison tab, as of the last
+    /// frame. It is drawn in full colour; the others are muted.
+    hover: Option<u64>,
+    /// Spectral lines the user pinned (by wavelength bits).
+    pinned: HashSet<u64>,
+    /// The two points of the distance measurement, in ångströms.
+    measure_a: Option<f64>,
+    measure_b: Option<f64>,
+}
+
+/// Spectral lines marked under the comparison chart: name and wavelength
+/// in nanometres.
+const LINES: [(&str, f64); 12] = [
+    ("Ca II K", 393.4),
+    ("Ca II H", 396.8),
+    ("Hδ", 410.2),
+    ("Hγ", 434.0),
+    ("He I", 447.1),
+    ("He II", 468.6),
+    ("Hβ", 486.1),
+    ("He II", 541.2),
+    ("He I", 587.6),
+    ("He II", 656.0),
+    ("Hα", 656.3),
+    ("He I", 667.8),
+];
+
+/// How many spectra the comparison list shows in one column.
+const PER_COLUMN: usize = 5;
+
+/// A line colour with less saturation and brightness, for spectra that the
+/// pointer is not on.
+fn muted(c: Color32) -> Color32 {
+    let grey = (u16::from(c.r()) + u16::from(c.g()) + u16::from(c.b())) as f32 / 3.0;
+    let mix = |v: u8| ((f32::from(v) * 0.5 + grey * 0.5) * 0.72) as u8;
+    Color32::from_rgb(mix(c.r()), mix(c.g()), mix(c.b()))
+}
+
+/// Linear interpolation of a spectrum's flux at wavelength `x` (in the
+/// units of its stored wavelengths).
+fn flux_at(w: &[f64], f: &[f64], x: f64) -> Option<f64> {
+    let i = w.partition_point(|&k| k < x);
+    if i == 0 || i >= w.len() {
+        return None;
+    }
+    let t = (x - w[i - 1]) / (w[i] - w[i - 1]);
+    Some(f[i - 1] + t * (f[i] - f[i - 1]))
 }
 
 /// Line colours of the comparison chart, in the order spectra are added.
@@ -324,13 +371,26 @@ impl VStarApp {
             return;
         }
         let (scale, unit) = if nm { (0.1, "nm") } else { (1.0, "Å") };
-        let list_height = 24.0 * records.len() as f32 + 40.0;
+        let label_space = 13.0 * 2.0 + 14.0; // line labels may need two rows
+        let list_height = 32.0 * records.len().min(PER_COLUMN) as f32 + 40.0 + label_space;
         let plot_height = (ui.available_height() - list_height).max(160.0);
-        Plot::new(("spectra_comparison", s.star.clone()))
+        let hover_before = s.hover;
+        let mut hover_now: Option<u64> = None;
+        let shown = Plot::new(("spectra_comparison", s.star.clone()))
             .height(plot_height)
-            .x_axis_label(format!("Wavelength ({unit})"))
             .y_axis_label("Flux")
             .allow_scroll(false)
+            .x_grid_spacer(egui_plot::uniform_grid_spacer(move |input| {
+                // Numbers every 50 nm (500 Å), faint lines every 10 nm, and
+                // finer steps once zoomed in.
+                let u = 10.0 * scale; // one nanometre in chart units
+                let zoomed = input.base_step_size < u;
+                if zoomed {
+                    [u, 5.0 * u, 10.0 * u]
+                } else {
+                    [10.0 * u, 50.0 * u, 100.0 * u]
+                }
+            }))
             .label_formatter(move |pos| match pos {
                 HoverPosition::NearDataPoint {
                     plot_name,
@@ -345,6 +405,32 @@ impl VStarApp {
                 }
             })
             .show(ui, |plot| {
+                // The spectrum whose line is within a few pixels of the pointer.
+                if let Some(p) = plot.pointer_coordinate() {
+                    let t = plot.transform();
+                    // A line counts as under the pointer within a few pixels
+                    // of it, in any direction.
+                    let mut best = (8.0_f32, None);
+                    let here = t.position_from_point(&p);
+                    for r in records.iter().filter(|r| !s.hidden.contains(&r.row.id)) {
+                        let w: Vec<f64> =
+                            r.spectrum.wavelengths.iter().map(|w| w * scale).collect();
+                        for dx in -4..=4 {
+                            let x = t
+                                .value_from_position(egui::pos2(here.x + dx as f32, here.y))
+                                .x;
+                            if let Some(f) = flux_at(&w, &r.spectrum.flux, x) {
+                                let there = t.position_from_point(&egui_plot::PlotPoint::new(x, f));
+                                let d = (there.y - here.y).abs();
+                                if d < best.0 {
+                                    best = (d, Some(r.row.id));
+                                }
+                            }
+                        }
+                    }
+                    hover_now = best.1;
+                }
+                let active = hover_now.or(hover_before);
                 for (i, r) in records.iter().enumerate() {
                     if s.hidden.contains(&r.row.id) {
                         continue;
@@ -356,31 +442,120 @@ impl VStarApp {
                         .zip(&r.spectrum.flux)
                         .map(|(w, f)| [*w * scale, *f])
                         .collect();
+                    let full = PALETTE[i % PALETTE.len()];
+                    let on = active == Some(r.row.id);
                     plot.line(
                         Line::new(describe(r), points)
-                            .color(PALETTE[i % PALETTE.len()])
-                            .width(1.4),
+                            .color(if on { full } else { muted(full) })
+                            .width(if on { 2.2 } else { 1.4 }),
                     );
                 }
             });
-        ui.add_space(6.0);
+        // Name the common spectral lines under the wavelength numbers.
+        let frame = *shown.transform.frame();
+        let axis_bottom = shown.response.rect.bottom();
+        let painter = ui.painter().clone();
+        let font = egui::FontId::proportional(11.0);
+        let ink = ui.visuals().weak_text_color();
+        let factor = 10.0 * scale;
+        let mut placed: Vec<Vec<(f32, f32)>> = Vec::new();
+        for (name, nm_value) in LINES {
+            let x = shown
+                .transform
+                .position_from_point(&egui_plot::PlotPoint::new(nm_value * factor, 0.0))
+                .x;
+            if x < frame.left() + 4.0 || x > frame.right() - 4.0 {
+                continue;
+            }
+            let galley = ui.fonts_mut(|f| f.layout_no_wrap(name.to_string(), font.clone(), ink));
+            let half = galley.size().x / 2.0;
+            let row = placed
+                .iter()
+                .position(|r| {
+                    r.iter()
+                        .all(|(ox, ohalf)| (x - ox).abs() >= half + ohalf + 4.0)
+                })
+                .unwrap_or(placed.len());
+            if row == placed.len() {
+                placed.push(Vec::new());
+            }
+            placed[row].push((x, half));
+            let top = frame.bottom() + 17.0 + row as f32 * 13.0;
+            let rect = egui::Rect::from_min_size(egui::pos2(x - half, top), galley.size())
+                .expand2(egui::vec2(3.0, 1.0));
+            let mark = ui.interact(
+                rect,
+                ui.scope_id()
+                    .with(("spectral_line", name, nm_value.to_bits())),
+                egui::Sense::click(),
+            );
+            if mark.clicked() && !s.pinned.remove(&nm_value.to_bits()) {
+                s.pinned.insert(nm_value.to_bits());
+            }
+            let over = mark.hovered() || s.pinned.contains(&nm_value.to_bits());
+            if mark.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if over {
+                // Bright text, and a dashed line up the chart.
+                let bright = ui.visuals().strong_text_color();
+                let galley =
+                    ui.fonts_mut(|f| f.layout_no_wrap(name.to_string(), font.clone(), bright));
+                painter.galley(egui::pos2(x - half, top), galley, bright);
+                let clip = ui.painter().with_clip_rect(frame);
+                let stroke = egui::Stroke::new(1.2, bright);
+                clip.add(egui::Shape::dashed_line(
+                    &[egui::pos2(x, frame.top()), egui::pos2(x, frame.bottom())],
+                    stroke,
+                    6.0,
+                    4.0,
+                ));
+            } else {
+                painter.galley(egui::pos2(x - half, top), galley, ink);
+            }
+        }
+        measure(ui, (&mut s.measure_a, &mut s.measure_b), &shown, scale);
+        // Make room for the label rows that hang below the plot, then put the
+        // axis title straight under them.
+        let used = 17.0 + placed.len() as f32 * 13.0;
+        ui.add_space((used - (axis_bottom - frame.bottom()) - 10.0).max(0.0));
+        ui.vertical_centered(|ui| {
+            ui.label(RichText::new(format!("Wavelength ({unit})")).weak().small());
+        });
+        ui.add_space(4.0);
         ui.label(RichText::new("Spectra").strong());
-        for (i, r) in records.iter().enumerate() {
-            ui.horizontal(|ui| {
-                let mut shown = !s.hidden.contains(&r.row.id);
-                if ui.checkbox(&mut shown, "").changed() {
-                    if shown {
-                        s.hidden.remove(&r.row.id);
-                    } else {
-                        s.hidden.insert(r.row.id);
+        ui.horizontal_top(|ui| {
+            for column in records.chunks(PER_COLUMN).enumerate() {
+                let (c, rows) = column;
+                ui.vertical(|ui| {
+                    for (k, r) in rows.iter().enumerate() {
+                        let i = c * PER_COLUMN + k;
+                        let row = ui.horizontal(|ui| {
+                            let mut visible = !s.hidden.contains(&r.row.id);
+                            if ui.checkbox(&mut visible, "").changed() {
+                                if visible {
+                                    s.hidden.remove(&r.row.id);
+                                } else {
+                                    s.hidden.insert(r.row.id);
+                                }
+                            }
+                            let (swatch, _) = ui
+                                .allocate_exact_size(egui::vec2(22.0, 10.0), egui::Sense::hover());
+                            ui.painter()
+                                .rect_filled(swatch, 2.0, PALETTE[i % PALETTE.len()]);
+                            ui.label(describe(r));
+                        });
+                        if ui.rect_contains_pointer(row.response.rect) {
+                            hover_now = Some(r.row.id);
+                        }
                     }
-                }
-                let (swatch, _) =
-                    ui.allocate_exact_size(egui::vec2(22.0, 10.0), egui::Sense::hover());
-                ui.painter()
-                    .rect_filled(swatch, 2.0, PALETTE[i % PALETTE.len()]);
-                ui.label(describe(r));
-            });
+                });
+                ui.add_space(24.0);
+            }
+        });
+        s.hover = hover_now;
+        if hover_now != hover_before {
+            ui.request_repaint();
         }
     }
 }
@@ -469,4 +644,80 @@ fn selection_box(ui: &mut egui::Ui, chart: egui::Rect, id: u64, selected: &mut H
         );
     }
     response.on_hover_cursor(egui::CursorIcon::PointingHand);
+}
+
+/// Shift+click a point, then click another: the distance between them along
+/// the wavelength axis, shown beside the pointer while the second point is
+/// still to be chosen.
+fn measure(
+    ui: &mut egui::Ui,
+    (a_point, b_point): (&mut Option<f64>, &mut Option<f64>),
+    shown: &egui_plot::PlotResponse<()>,
+    scale: f64,
+) {
+    let frame = *shown.transform.frame();
+    let pointer = ui
+        .input(|i| i.pointer.latest_pos())
+        .filter(|p| frame.contains(*p));
+    let x_at = |p: egui::Pos2| shown.transform.value_from_position(p).x / scale;
+    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        *a_point = None;
+        *b_point = None;
+    }
+    if shown.response.clicked()
+        && let Some(p) = pointer
+    {
+        let shift = ui.input(|i| i.modifiers.shift);
+        match (*a_point, *b_point) {
+            (_, Some(_)) | (None, _) if shift => {
+                *a_point = Some(x_at(p));
+                *b_point = None;
+            }
+            (Some(_), None) => *b_point = Some(x_at(p)),
+            _ => {}
+        }
+    }
+    let Some(a) = *a_point else { return };
+    let to_screen = |ang: f64| {
+        shown
+            .transform
+            .position_from_point(&egui_plot::PlotPoint::new(ang * scale, 0.0))
+            .x
+    };
+    let b = b_point.or_else(|| pointer.map(x_at));
+    let Some(b) = b else { return };
+    let ink = ui.visuals().strong_text_color();
+    let clip = ui.painter().with_clip_rect(frame);
+    let stroke = egui::Stroke::new(1.2, ink);
+    let (xa, xb) = (to_screen(a), to_screen(b));
+    for x in [xa, xb] {
+        clip.add(egui::Shape::dashed_line(
+            &[egui::pos2(x, frame.top()), egui::pos2(x, frame.bottom())],
+            stroke,
+            5.0,
+            4.0,
+        ));
+    }
+    let y = frame.top() + 14.0;
+    clip.line_segment([egui::pos2(xa, y), egui::pos2(xb, y)], stroke);
+    let d_ang = (b - a).abs();
+    let text = format!("Δλ = {:.2} nm  ({:.1} Å)", d_ang / 10.0, d_ang);
+    let font = egui::FontId::proportional(13.0);
+    let galley = ui.fonts_mut(|f| f.layout_no_wrap(text, font, ink));
+    let at = match (*b_point, pointer) {
+        (None, Some(p)) => p + egui::vec2(14.0, 14.0),
+        _ => egui::pos2((xa + xb) / 2.0 - galley.size().x / 2.0, frame.top() + 20.0),
+    };
+    let rect = egui::Rect::from_min_size(at, galley.size()).expand(5.0);
+    let layer = egui::LayerId::new(egui::Order::Tooltip, ui.scope_id().with("measure_tip"));
+    let tip = ui.ctx().layer_painter(layer);
+    tip.rect(
+        rect,
+        4.0,
+        ui.visuals().window_fill(),
+        ui.visuals().window_stroke(),
+        egui::StrokeKind::Inside,
+    );
+    tip.galley(at, galley, ink);
+    ui.request_repaint();
 }

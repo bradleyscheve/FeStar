@@ -157,7 +157,28 @@ Under the chart is a list of the spectra. Each row has a check box, the colour o
 1. To hide a spectrum, clear its check box.
 2. To show it again, tick the check box.
 
-All spectra start ticked. The chart uses the flux values as they are, with no scaling, so spectra with different flux scales can be far apart.
+All spectra start ticked. The list has five spectra in each column. When there are more than five, FeStar starts a new column to the right.
+
+The lines are muted in colour. Put the pointer on a line, or within a few pixels of it, or on a row of the list, to show that spectrum in full colour. The colour boxes in the list are always in full colour.
+
+Under the wavelength numbers, FeStar names these spectral lines: Ca II K and H, H-alpha, H-beta, H-gamma and H-delta, He I (447.1, 587.6 and 667.8 nm) and He II (468.6, 541.2 and 656.0 nm). When two names are close, FeStar puts them on two rows.
+
+Put the pointer on a line name to make it bright white. FeStar then draws a dashed vertical line at that wavelength on the chart.
+
+Click a line name to pin it. A pinned name stays bright white, with its dashed line, when the pointer moves away. Click the name again to unpin it.
+
+The wavelength numbers are 50 nm (500 Å) apart. When you zoom in, FeStar adds more numbers.
+
+#### Measure a distance
+
+Use the measure tool to find the distance between two points on the wavelength axis.
+
+1. Hold **Shift** and click the first point on the chart.
+2. Move the pointer. A tooltip follows the pointer and shows the distance in nm and in Å at that time.
+3. Click the second point. The chart keeps the two dashed lines and shows the distance in the middle.
+4. To remove the measure, press **Esc**. To start a new measure, hold **Shift** and click again.
+
+The chart uses the flux values as they are, with no scaling, so spectra with different flux scales can be far apart.
 
 #### Other controls in the Spectra tab
 
