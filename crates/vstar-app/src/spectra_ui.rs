@@ -46,6 +46,9 @@ pub struct SpectraState {
     /// The spectrum under the pointer in the comparison tab, as of the last
     /// frame. It is drawn in full colour; the others are muted.
     hover: Option<u64>,
+    /// The two points of the distance measurement, in ångströms.
+    measure_a: Option<f64>,
+    measure_b: Option<f64>,
 }
 
 /// Spectral lines marked under the comparison chart: name and wavelength
@@ -469,8 +472,35 @@ impl VStarApp {
             }
             placed[row].push((x, half));
             let top = frame.bottom() + 17.0 + row as f32 * 13.0;
-            painter.galley(egui::pos2(x - half, top), galley, ink);
+            let rect = egui::Rect::from_min_size(egui::pos2(x - half, top), galley.size())
+                .expand2(egui::vec2(3.0, 1.0));
+            let over = ui
+                .interact(
+                    rect,
+                    ui.scope_id()
+                        .with(("spectral_line", name, nm_value.to_bits())),
+                    egui::Sense::hover(),
+                )
+                .hovered();
+            if over {
+                // Bright text, and a dashed line up the chart.
+                let bright = ui.visuals().strong_text_color();
+                let galley =
+                    ui.fonts_mut(|f| f.layout_no_wrap(name.to_string(), font.clone(), bright));
+                painter.galley(egui::pos2(x - half, top), galley, bright);
+                let clip = ui.painter().with_clip_rect(frame);
+                let stroke = egui::Stroke::new(1.2, bright);
+                clip.add(egui::Shape::dashed_line(
+                    &[egui::pos2(x, frame.top()), egui::pos2(x, frame.bottom())],
+                    stroke,
+                    6.0,
+                    4.0,
+                ));
+            } else {
+                painter.galley(egui::pos2(x - half, top), galley, ink);
+            }
         }
+        measure(ui, (&mut s.measure_a, &mut s.measure_b), &shown, scale);
         // Make room for the label rows that hang below the plot, then put the
         // axis title straight under them.
         let used = 17.0 + placed.len() as f32 * 13.0;
@@ -600,4 +630,80 @@ fn selection_box(ui: &mut egui::Ui, chart: egui::Rect, id: u64, selected: &mut H
         );
     }
     response.on_hover_cursor(egui::CursorIcon::PointingHand);
+}
+
+/// Shift+click a point, then click another: the distance between them along
+/// the wavelength axis, shown beside the pointer while the second point is
+/// still to be chosen.
+fn measure(
+    ui: &mut egui::Ui,
+    (a_point, b_point): (&mut Option<f64>, &mut Option<f64>),
+    shown: &egui_plot::PlotResponse<()>,
+    scale: f64,
+) {
+    let frame = *shown.transform.frame();
+    let pointer = ui
+        .input(|i| i.pointer.latest_pos())
+        .filter(|p| frame.contains(*p));
+    let x_at = |p: egui::Pos2| shown.transform.value_from_position(p).x / scale;
+    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        *a_point = None;
+        *b_point = None;
+    }
+    if shown.response.clicked()
+        && let Some(p) = pointer
+    {
+        let shift = ui.input(|i| i.modifiers.shift);
+        match (*a_point, *b_point) {
+            (_, Some(_)) | (None, _) if shift => {
+                *a_point = Some(x_at(p));
+                *b_point = None;
+            }
+            (Some(_), None) => *b_point = Some(x_at(p)),
+            _ => {}
+        }
+    }
+    let Some(a) = *a_point else { return };
+    let to_screen = |ang: f64| {
+        shown
+            .transform
+            .position_from_point(&egui_plot::PlotPoint::new(ang * scale, 0.0))
+            .x
+    };
+    let b = b_point.or_else(|| pointer.map(x_at));
+    let Some(b) = b else { return };
+    let ink = ui.visuals().strong_text_color();
+    let clip = ui.painter().with_clip_rect(frame);
+    let stroke = egui::Stroke::new(1.2, ink);
+    let (xa, xb) = (to_screen(a), to_screen(b));
+    for x in [xa, xb] {
+        clip.add(egui::Shape::dashed_line(
+            &[egui::pos2(x, frame.top()), egui::pos2(x, frame.bottom())],
+            stroke,
+            5.0,
+            4.0,
+        ));
+    }
+    let y = frame.top() + 14.0;
+    clip.line_segment([egui::pos2(xa, y), egui::pos2(xb, y)], stroke);
+    let d_ang = (b - a).abs();
+    let text = format!("Δλ = {:.2} nm  ({:.1} Å)", d_ang / 10.0, d_ang);
+    let font = egui::FontId::proportional(13.0);
+    let galley = ui.fonts_mut(|f| f.layout_no_wrap(text, font, ink));
+    let at = match (*b_point, pointer) {
+        (None, Some(p)) => p + egui::vec2(14.0, 14.0),
+        _ => egui::pos2((xa + xb) / 2.0 - galley.size().x / 2.0, frame.top() + 20.0),
+    };
+    let rect = egui::Rect::from_min_size(at, galley.size()).expand(5.0);
+    let layer = egui::LayerId::new(egui::Order::Tooltip, ui.scope_id().with("measure_tip"));
+    let tip = ui.ctx().layer_painter(layer);
+    tip.rect(
+        rect,
+        4.0,
+        ui.visuals().window_fill(),
+        ui.visuals().window_stroke(),
+        egui::StrokeKind::Inside,
+    );
+    tip.galley(at, galley, ink);
+    ui.request_repaint();
 }
