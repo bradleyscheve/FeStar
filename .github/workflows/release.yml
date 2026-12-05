@@ -1,7 +1,7 @@
 name: Release
 
-# Push a tag such as v0.1.0 to build the Windows app and attach festar.exe
-# to a GitHub Release. The link
+# Push a tag such as v0.1.0 to build the Windows app and the Linux app and
+# attach festar.exe and festar-linux-x86_64.tar.gz to a GitHub Release. The link
 # https://github.com/bradleyscheve/FeStar/releases/latest/download/festar.exe
 # then always gives the newest version.
 on:
@@ -36,3 +36,26 @@ jobs:
           tag_name: ${{ inputs.tag || github.ref_name }}
           files: target/release/festar.exe
           generate_release_notes: true
+
+  linux:
+    name: Build and publish the Linux app
+    runs-on: ubuntu-22.04
+    needs: release
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tools
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libssl-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Release build
+        run: cargo build --release -p vstar-app
+      - name: Package
+        run: |
+          mkdir festar-linux-x86_64
+          cp target/release/festar packaging/linux/festar.png packaging/linux/festar.desktop packaging/linux/install.sh festar-linux-x86_64/
+          tar czf festar-linux-x86_64.tar.gz festar-linux-x86_64
+      - name: Add it to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          files: festar-linux-x86_64.tar.gz
