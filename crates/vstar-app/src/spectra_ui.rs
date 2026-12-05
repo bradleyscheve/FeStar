@@ -71,6 +71,11 @@ const LINES: [(&str, f64); 12] = [
 ];
 
 /// How many spectra the comparison list shows in one column.
+/// A flux value in scientific notation, e.g. 1.23e-13.
+fn sci(v: f64) -> String {
+    format!("{v:.2e}")
+}
+
 const PER_COLUMN: usize = 5;
 
 /// A line colour with less saturation and brightness, for spectra that the
@@ -379,6 +384,7 @@ impl VStarApp {
         let shown = Plot::new(("spectra_comparison", s.star.clone()))
             .height(plot_height)
             .y_axis_label("Flux")
+            .y_axis_formatter(|mark, _| sci(mark.value))
             .allow_scroll(false)
             .x_grid_spacer(egui_plot::uniform_grid_spacer(move |input| {
                 // Numbers every 50 nm (500 Å), faint lines every 10 nm, and
@@ -397,12 +403,15 @@ impl VStarApp {
                     position,
                     ..
                 } => Some(format!(
-                    "{plot_name}\n{:.1} {unit}\nflux {:.4}",
-                    position.x, position.y
+                    "{plot_name}\n{:.1} {unit}\nflux {}",
+                    position.x,
+                    sci(position.y)
                 )),
-                HoverPosition::Elsewhere { position } => {
-                    Some(format!("{:.1} {unit}\nflux {:.4}", position.x, position.y))
-                }
+                HoverPosition::Elsewhere { position } => Some(format!(
+                    "{:.1} {unit}\nflux {}",
+                    position.x,
+                    sci(position.y)
+                )),
             })
             .show(ui, |plot| {
                 // The spectrum whose line is within a few pixels of the pointer.
@@ -589,11 +598,13 @@ fn spectrum_plot(
             | HoverPosition::Elsewhere { position }) = pos;
             let digits = if nm { 2 } else { 1 };
             Some(format!(
-                "{:.digits$} {unit}\nflux {:.4}",
-                position.x, position.y
+                "{:.digits$} {unit}\nflux {}",
+                position.x,
+                sci(position.y)
             ))
         })
         .y_axis_label("Flux")
+        .y_axis_formatter(|mark, _| sci(mark.value))
         .allow_scroll(false)
         .show(ui, |plot| {
             plot.line(Line::new("spectrum", points).color(theme::ACCENT.lerp_to_gamma(color, 0.5)));
