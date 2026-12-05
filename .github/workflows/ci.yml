@@ -32,3 +32,17 @@ jobs:
         with:
           name: festar-windows
           path: target/release/festar.exe
+
+  linux:
+    name: Linux build and tests
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tools
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libssl-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Tests
+        run: cargo test --all
+      - name: Release build
+        run: cargo build --release -p vstar-app

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=FeStar
+Comment=Variable star light curves and analysis
+Exec=festar
+Icon=festar
+Terminal=false
+Categories=Science;Astronomy;
