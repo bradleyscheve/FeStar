@@ -43,6 +43,48 @@ pub struct SpectraState {
     pub compare: Option<Vec<u64>>,
     /// Spectra unticked in the comparison list.
     hidden: HashSet<u64>,
+    /// The spectrum under the pointer in the comparison tab, as of the last
+    /// frame. It is drawn in full colour; the others are muted.
+    hover: Option<u64>,
+}
+
+/// Spectral lines marked under the comparison chart: name and wavelength
+/// in nanometres.
+const LINES: [(&str, f64); 12] = [
+    ("Ca II K", 393.4),
+    ("Ca II H", 396.8),
+    ("Hδ", 410.2),
+    ("Hγ", 434.0),
+    ("He I", 447.1),
+    ("He II", 468.6),
+    ("Hβ", 486.1),
+    ("He II", 541.2),
+    ("He I", 587.6),
+    ("He II", 656.0),
+    ("Hα", 656.3),
+    ("He I", 667.8),
+];
+
+/// How many spectra the comparison list shows in one column.
+const PER_COLUMN: usize = 5;
+
+/// A line colour with less saturation and brightness, for spectra that the
+/// pointer is not on.
+fn muted(c: Color32) -> Color32 {
+    let grey = (u16::from(c.r()) + u16::from(c.g()) + u16::from(c.b())) as f32 / 3.0;
+    let mix = |v: u8| ((f32::from(v) * 0.5 + grey * 0.5) * 0.72) as u8;
+    Color32::from_rgb(mix(c.r()), mix(c.g()), mix(c.b()))
+}
+
+/// Linear interpolation of a spectrum's flux at wavelength `x` (in the
+/// units of its stored wavelengths).
+fn flux_at(w: &[f64], f: &[f64], x: f64) -> Option<f64> {
+    let i = w.partition_point(|&k| k < x);
+    if i == 0 || i >= w.len() {
+        return None;
+    }
+    let t = (x - w[i - 1]) / (w[i] - w[i - 1]);
+    Some(f[i - 1] + t * (f[i] - f[i - 1]))
 }
 
 /// Line colours of the comparison chart, in the order spectra are added.
@@ -324,11 +366,14 @@ impl VStarApp {
             return;
         }
         let (scale, unit) = if nm { (0.1, "nm") } else { (1.0, "Å") };
-        let list_height = 24.0 * records.len() as f32 + 40.0;
+        let rows_below = 2.0; // line labels may need a second row
+        let label_space = 13.0 * rows_below + 24.0;
+        let list_height = 32.0 * records.len().min(PER_COLUMN) as f32 + 40.0 + label_space;
         let plot_height = (ui.available_height() - list_height).max(160.0);
-        Plot::new(("spectra_comparison", s.star.clone()))
+        let hover_before = s.hover;
+        let mut hover_now: Option<u64> = None;
+        let shown = Plot::new(("spectra_comparison", s.star.clone()))
             .height(plot_height)
-            .x_axis_label(format!("Wavelength ({unit})"))
             .y_axis_label("Flux")
             .allow_scroll(false)
             .label_formatter(move |pos| match pos {
@@ -345,6 +390,25 @@ impl VStarApp {
                 }
             })
             .show(ui, |plot| {
+                // The spectrum whose line is within a few pixels of the pointer.
+                if let Some(p) = plot.pointer_coordinate() {
+                    let t = plot.transform();
+                    let mut best = (6.0_f32, None);
+                    for r in records.iter().filter(|r| !s.hidden.contains(&r.row.id)) {
+                        let w: Vec<f64> =
+                            r.spectrum.wavelengths.iter().map(|w| w * scale).collect();
+                        if let Some(f) = flux_at(&w, &r.spectrum.flux, p.x) {
+                            let there = t.position_from_point(&egui_plot::PlotPoint::new(p.x, f));
+                            let here = t.position_from_point(&p);
+                            let d = (there.y - here.y).abs();
+                            if d < best.0 {
+                                best = (d, Some(r.row.id));
+                            }
+                        }
+                    }
+                    hover_now = best.1;
+                }
+                let active = hover_now.or(hover_before);
                 for (i, r) in records.iter().enumerate() {
                     if s.hidden.contains(&r.row.id) {
                         continue;
@@ -356,31 +420,85 @@ impl VStarApp {
                         .zip(&r.spectrum.flux)
                         .map(|(w, f)| [*w * scale, *f])
                         .collect();
+                    let full = PALETTE[i % PALETTE.len()];
+                    let on = active == Some(r.row.id);
                     plot.line(
                         Line::new(describe(r), points)
-                            .color(PALETTE[i % PALETTE.len()])
-                            .width(1.4),
+                            .color(if on { full } else { muted(full) })
+                            .width(if on { 2.2 } else { 1.4 }),
                     );
                 }
             });
-        ui.add_space(6.0);
+        // Name the common spectral lines under the wavelength numbers.
+        let frame = *shown.transform.frame();
+        let (_, _label_area) = ui.allocate_space(egui::vec2(ui.available_width(), label_space));
+        let painter = ui.painter().clone();
+        let font = egui::FontId::proportional(11.0);
+        let ink = ui.visuals().weak_text_color();
+        let factor = 10.0 * scale;
+        let mut placed: Vec<Vec<(f32, f32)>> = Vec::new();
+        for (name, nm_value) in LINES {
+            let x = shown
+                .transform
+                .position_from_point(&egui_plot::PlotPoint::new(nm_value * factor, 0.0))
+                .x;
+            if x < frame.left() + 4.0 || x > frame.right() - 4.0 {
+                continue;
+            }
+            let galley = ui.fonts_mut(|f| f.layout_no_wrap(name.to_string(), font.clone(), ink));
+            let half = galley.size().x / 2.0;
+            let row = placed
+                .iter()
+                .position(|r| {
+                    r.iter()
+                        .all(|(ox, ohalf)| (x - ox).abs() >= half + ohalf + 4.0)
+                })
+                .unwrap_or(placed.len());
+            if row == placed.len() {
+                placed.push(Vec::new());
+            }
+            placed[row].push((x, half));
+            let top = frame.bottom() + 17.0 + row as f32 * 13.0;
+            painter.galley(egui::pos2(x - half, top), galley, ink);
+        }
+        ui.add_space(2.0);
+        ui.vertical_centered(|ui| {
+            ui.label(RichText::new(format!("Wavelength ({unit})")).weak().small());
+        });
+        ui.add_space(4.0);
         ui.label(RichText::new("Spectra").strong());
-        for (i, r) in records.iter().enumerate() {
-            ui.horizontal(|ui| {
-                let mut shown = !s.hidden.contains(&r.row.id);
-                if ui.checkbox(&mut shown, "").changed() {
-                    if shown {
-                        s.hidden.remove(&r.row.id);
-                    } else {
-                        s.hidden.insert(r.row.id);
+        ui.horizontal_top(|ui| {
+            for column in records.chunks(PER_COLUMN).enumerate() {
+                let (c, rows) = column;
+                ui.vertical(|ui| {
+                    for (k, r) in rows.iter().enumerate() {
+                        let i = c * PER_COLUMN + k;
+                        let row = ui.horizontal(|ui| {
+                            let mut visible = !s.hidden.contains(&r.row.id);
+                            if ui.checkbox(&mut visible, "").changed() {
+                                if visible {
+                                    s.hidden.remove(&r.row.id);
+                                } else {
+                                    s.hidden.insert(r.row.id);
+                                }
+                            }
+                            let (swatch, _) = ui
+                                .allocate_exact_size(egui::vec2(22.0, 10.0), egui::Sense::hover());
+                            ui.painter()
+                                .rect_filled(swatch, 2.0, PALETTE[i % PALETTE.len()]);
+                            ui.label(describe(r));
+                        });
+                        if ui.rect_contains_pointer(row.response.rect) {
+                            hover_now = Some(r.row.id);
+                        }
                     }
-                }
-                let (swatch, _) =
-                    ui.allocate_exact_size(egui::vec2(22.0, 10.0), egui::Sense::hover());
-                ui.painter()
-                    .rect_filled(swatch, 2.0, PALETTE[i % PALETTE.len()]);
-                ui.label(describe(r));
-            });
+                });
+                ui.add_space(24.0);
+            }
+        });
+        s.hover = hover_now;
+        if hover_now != hover_before {
+            ui.request_repaint();
         }
     }
 }
