@@ -366,8 +366,7 @@ impl VStarApp {
             return;
         }
         let (scale, unit) = if nm { (0.1, "nm") } else { (1.0, "Å") };
-        let rows_below = 2.0; // line labels may need a second row
-        let label_space = 13.0 * rows_below + 24.0;
+        let label_space = 13.0 * 2.0 + 14.0; // line labels may need two rows
         let list_height = 32.0 * records.len().min(PER_COLUMN) as f32 + 40.0 + label_space;
         let plot_height = (ui.available_height() - list_height).max(160.0);
         let hover_before = s.hover;
@@ -376,6 +375,17 @@ impl VStarApp {
             .height(plot_height)
             .y_axis_label("Flux")
             .allow_scroll(false)
+            .x_grid_spacer(egui_plot::uniform_grid_spacer(move |input| {
+                // Numbers every 50 nm (500 Å), faint lines every 10 nm, and
+                // finer steps once zoomed in.
+                let u = 10.0 * scale; // one nanometre in chart units
+                let zoomed = input.base_step_size < u;
+                if zoomed {
+                    [u, 5.0 * u, 10.0 * u]
+                } else {
+                    [10.0 * u, 50.0 * u, 100.0 * u]
+                }
+            }))
             .label_formatter(move |pos| match pos {
                 HoverPosition::NearDataPoint {
                     plot_name,
@@ -431,7 +441,7 @@ impl VStarApp {
             });
         // Name the common spectral lines under the wavelength numbers.
         let frame = *shown.transform.frame();
-        let (_, _label_area) = ui.allocate_space(egui::vec2(ui.available_width(), label_space));
+        let axis_bottom = shown.response.rect.bottom();
         let painter = ui.painter().clone();
         let font = egui::FontId::proportional(11.0);
         let ink = ui.visuals().weak_text_color();
@@ -461,7 +471,10 @@ impl VStarApp {
             let top = frame.bottom() + 17.0 + row as f32 * 13.0;
             painter.galley(egui::pos2(x - half, top), galley, ink);
         }
-        ui.add_space(2.0);
+        // Make room for the label rows that hang below the plot, then put the
+        // axis title straight under them.
+        let used = 17.0 + placed.len() as f32 * 13.0;
+        ui.add_space((used - (axis_bottom - frame.bottom()) - 10.0).max(0.0));
         ui.vertical_centered(|ui| {
             ui.label(RichText::new(format!("Wavelength ({unit})")).weak().small());
         });
