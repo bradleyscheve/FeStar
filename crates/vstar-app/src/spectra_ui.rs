@@ -46,6 +46,8 @@ pub struct SpectraState {
     /// The spectrum under the pointer in the comparison tab, as of the last
     /// frame. It is drawn in full colour; the others are muted.
     hover: Option<u64>,
+    /// Spectral lines the user pinned (by wavelength bits).
+    pinned: HashSet<u64>,
     /// The two points of the distance measurement, in ångströms.
     measure_a: Option<f64>,
     measure_b: Option<f64>,
@@ -406,16 +408,23 @@ impl VStarApp {
                 // The spectrum whose line is within a few pixels of the pointer.
                 if let Some(p) = plot.pointer_coordinate() {
                     let t = plot.transform();
-                    let mut best = (6.0_f32, None);
+                    // A line counts as under the pointer within a few pixels
+                    // of it, in any direction.
+                    let mut best = (8.0_f32, None);
+                    let here = t.position_from_point(&p);
                     for r in records.iter().filter(|r| !s.hidden.contains(&r.row.id)) {
                         let w: Vec<f64> =
                             r.spectrum.wavelengths.iter().map(|w| w * scale).collect();
-                        if let Some(f) = flux_at(&w, &r.spectrum.flux, p.x) {
-                            let there = t.position_from_point(&egui_plot::PlotPoint::new(p.x, f));
-                            let here = t.position_from_point(&p);
-                            let d = (there.y - here.y).abs();
-                            if d < best.0 {
-                                best = (d, Some(r.row.id));
+                        for dx in -4..=4 {
+                            let x = t
+                                .value_from_position(egui::pos2(here.x + dx as f32, here.y))
+                                .x;
+                            if let Some(f) = flux_at(&w, &r.spectrum.flux, x) {
+                                let there = t.position_from_point(&egui_plot::PlotPoint::new(x, f));
+                                let d = (there.y - here.y).abs();
+                                if d < best.0 {
+                                    best = (d, Some(r.row.id));
+                                }
                             }
                         }
                     }
@@ -474,14 +483,19 @@ impl VStarApp {
             let top = frame.bottom() + 17.0 + row as f32 * 13.0;
             let rect = egui::Rect::from_min_size(egui::pos2(x - half, top), galley.size())
                 .expand2(egui::vec2(3.0, 1.0));
-            let over = ui
-                .interact(
-                    rect,
-                    ui.scope_id()
-                        .with(("spectral_line", name, nm_value.to_bits())),
-                    egui::Sense::hover(),
-                )
-                .hovered();
+            let mark = ui.interact(
+                rect,
+                ui.scope_id()
+                    .with(("spectral_line", name, nm_value.to_bits())),
+                egui::Sense::click(),
+            );
+            if mark.clicked() && !s.pinned.remove(&nm_value.to_bits()) {
+                s.pinned.insert(nm_value.to_bits());
+            }
+            let over = mark.hovered() || s.pinned.contains(&nm_value.to_bits());
+            if mark.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
             if over {
                 // Bright text, and a dashed line up the chart.
                 let bright = ui.visuals().strong_text_color();
