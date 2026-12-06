@@ -15,7 +15,7 @@ egui = "0.37"
 egui_plot = "0.38.0"
 rfd = "0.17.2"
 serde = { version = "1.0.229", features = ["derive"] }
-vstar-core = { version = "0.7.1", path = "../vstar-core" }
+vstar-core = { version = "0.7.2", path = "../vstar-core" }
 image = { version = "0.25", default-features = false, features = ["png"] }
 
 [build-dependencies]

@@ -1123,6 +1123,7 @@ impl VStarApp {
 
 impl eframe::App for VStarApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        crate::startup::frame_drawn();
         self.finish_load();
         self.poll_search();
         self.poll_phase_ai();
