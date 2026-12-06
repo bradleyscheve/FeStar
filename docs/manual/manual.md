@@ -15,9 +15,10 @@ The manual uses ASD-STE100 Simplified Technical English. Each step has one actio
 7. [Tools to find a period](#7-tools-to-find-a-period)
 8. [Phase plots](#8-phase-plots)
 9. [Tools to make a model](#9-tools-to-make-a-model)
-10. [Menus and settings](#10-menus-and-settings)
-11. [Troubleshooting](#11-troubleshooting)
-12. [Data sources and licence](#12-data-sources-and-licence)
+10. [Analyze a spectrum](#10-analyze-a-spectrum)
+11. [Menus and settings](#11-menus-and-settings)
+12. [Troubleshooting](#12-troubleshooting)
+13. [Data sources and licence](#13-data-sources-and-licence)
 
 ---
 
@@ -101,13 +102,13 @@ After a star loads, the star card shows its type, its spectral type, the number 
 
 | Button | What it does |
 |---|---|
-| **Spectra** | Loads the four newest AAVSO spectra of the star in a new tab ([section 3.5](#35-spectra)). |
+| **Spectra** | Loads the four newest AAVSO spectra of the star in a new tab ([section 3.5.1](#351-load-spectra-from-the-star-card)). |
 | **VSP** | Opens the AAVSO chart for the star. |
 | **VSX** | Opens the VSX page of the star. |
 | **Stellarium** | Points Stellarium at the star. |
 | **NINA** | Sends the position of the star to N.I.N.A. |
 
-The Stellarium and NINA buttons need the program locations in **File > Preferences** (see [section 10.4](#104-preferences)).
+The Stellarium and NINA buttons need the program locations in **File > Preferences** (see [section 11.4](#114-preferences)).
 
 ### 3.4 One tab for each star
 
@@ -121,14 +122,32 @@ A spectrum shows how the light of a star divides into colours (wavelengths). FeS
 
 **Uses.** Use a spectrum to see the lines of the star and to see its type. Compare the spectra with the light curve to see what the star did at that time.
 
-#### Open the Spectra tab from the star card
+For a short list of steps, see [section 10](#10-analyze-a-spectrum). There are two ways to open spectra:
+
+- Click **Spectra** in the star card ([section 3.5.1](#351-load-spectra-from-the-star-card)).
+- Click a spectrum icon on the light curve ([section 3.5.2](#352-open-a-spectrum-from-the-light-curve)).
+
+#### 3.5.1 Load spectra from the star card
 
 1. Load a star ([section 3.1](#31-load-from-the-aavso-international-database)).
 2. In the star card, click **Spectra**.
+3. Wait. FeStar shows a message while it asks AVSpec for the spectra.
 
-FeStar shows a **Spectra** tab. It has the four newest spectra of the star in two columns. Each chart has the observer code, the date, the resolution (R) and the exposure time. The link **AVSpec ↗** opens the page of that spectrum on the AAVSO website.
+FeStar shows a **Spectra** tab. It has the four newest spectra of the star in two columns. Each chart has the observer code, the date, the resolution (R) and the exposure time. The link **AVSpec ↗** next to the name opens the page of that spectrum on the AAVSO website.
 
-#### Open a spectrum from the light curve
+If AVSpec has no spectra of the star, or FeStar cannot reach AVSpec, FeStar shows a message in the tab. Click **Reload** to try again.
+
+These controls are at the top and bottom of the **Spectra** tab:
+
+| Control | What it does |
+|---|---|
+| **Compare Spectra** | Draws several spectra on one chart ([section 3.5.4](#354-compare-spectra)). |
+| **Reload** | Gets the four newest spectra again. |
+| **Open AVSpec ↗** | Opens the AVSpec search page. |
+| **Load more** | Gets the next four spectra. When there are no more, FeStar shows a message. |
+| **View > Spectrum wavelengths in nm (not Å)** | Changes the unit of the wavelength axis between ångström (Å) and nanometre (nm). |
+
+#### 3.5.2 Open a spectrum from the light curve
 
 When AVSpec has spectra of the star, FeStar puts a small icon along the top of the light curve. Each icon is at the time of one spectrum.
 
@@ -142,7 +161,21 @@ FeStar opens the **Spectra** tab and shows that spectrum first. The icon has a w
 
 > **Note.** The icons in the picture are an example. The positions and dates are not real AVSpec spectra.
 
-#### Compare spectra
+#### 3.5.3 Read a spectrum chart
+
+These actions work on each chart in the **Spectra** tab and on the chart in the **Spectra Comparison** tab.
+
+| Action | Result |
+|---|---|
+| Put the pointer on the chart | Shows the wavelength and the flux at the pointer. |
+| Drag with the left mouse button | Moves the chart. |
+| Hold **Ctrl** and turn the mouse wheel | Zooms in or out. |
+| Drag with the right mouse button | Zooms to the box you draw. |
+| Double-click | Shows the whole spectrum again. |
+
+FeStar shows flux in scientific notation. For example, `1.92e-13` means 1.92 × 10⁻¹³. The numbers on the wavelength axis are 50 nm (500 Å) apart. When you zoom in, FeStar adds more numbers.
+
+#### 3.5.4 Compare spectra
 
 Use **Compare Spectra** to draw several spectra on one chart.
 
@@ -152,6 +185,10 @@ Use **Compare Spectra** to draw several spectra on one chart.
 
 FeStar opens the **Spectra Comparison** tab. It has one large chart. The oldest spectrum is first. The lines have these colours in order: blue, green, yellow, orange, red, purple, pink, cyan, brown, grey.
 
+![The Spectra Comparison tab](images/35-spectra-comparison.png)
+
+> **Note.** The spectra in the picture are an example. They are not real AVSpec spectra.
+
 Under the chart is a list of the spectra. Each row has a check box, the colour of the line, the observer, the date, the resolution and the exposure time.
 
 1. To hide a spectrum, clear its check box.
@@ -159,37 +196,26 @@ Under the chart is a list of the spectra. Each row has a check box, the colour o
 
 All spectra start ticked. The list has five spectra in each column. When there are more than five, FeStar starts a new column to the right.
 
-The lines are muted in colour. Put the pointer on a line, or within a few pixels of it, or on a row of the list, to show that spectrum in full colour. The colour boxes in the list are always in full colour.
+The chart uses the flux values as they are, with no scaling, so spectra with different flux scales can be far apart.
 
-Under the wavelength numbers, FeStar names these spectral lines: Ca II K and H, H-alpha, H-beta, H-gamma and H-delta, He I (447.1, 587.6 and 667.8 nm) and He II (468.6, 541.2 and 656.0 nm). When two names are close, FeStar puts them on two rows.
+#### 3.5.5 Analysis tools on the comparison chart
 
-Put the pointer on a line name to make it bright white. FeStar then draws a dashed vertical line at that wavelength on the chart.
+The **Spectra Comparison** tab has three tools to look at the lines of the spectra.
 
-Click a line name to pin it. A pinned name stays bright white, with its dashed line, when the pointer moves away. Click the name again to unpin it.
+**Find one spectrum.** The lines are muted in colour. Put the pointer on a line, or within a few pixels of it, or on a row of the list, to show that spectrum in full colour. The colour boxes in the list are always in full colour.
 
-The wavelength numbers are 50 nm (500 Å) apart. When you zoom in, FeStar adds more numbers.
+**Spectral line names.** Under the wavelength numbers, FeStar names these spectral lines: Ca II K and H, H-alpha, H-beta, H-gamma and H-delta, He I (447.1, 587.6 and 667.8 nm) and He II (468.6, 541.2 and 656.0 nm). When two names are close, FeStar puts them on two rows.
 
-#### Measure a distance
+1. Put the pointer on a line name. The name turns bright white. FeStar draws a dashed vertical line at that wavelength on the chart.
+2. Click the name to pin it. A pinned name stays bright white, with its dashed line, when the pointer moves away.
+3. Click the name again to unpin it.
 
-Use the measure tool to find the distance between two points on the wavelength axis.
+**Measure a distance.** Use the measure tool to find the distance between two points on the wavelength axis.
 
 1. Hold **Shift** and click the first point on the chart.
 2. Move the pointer. A tooltip follows the pointer and shows the distance in nm and in Å at that time.
 3. Click the second point. The chart keeps the two dashed lines and shows the distance in the middle.
 4. To remove the measure, press **Esc**. To start a new measure, hold **Shift** and click again.
-
-The chart uses the flux values as they are, with no scaling, so spectra with different flux scales can be far apart.
-
-#### Other controls in the Spectra tab
-
-| Control | What it does |
-|---|---|
-| **Reload** | Gets the four newest spectra again. |
-| **Load more** | Gets the next four spectra. When there are no more, FeStar shows a message. |
-| **Open AVSpec ↗** | Opens the AVSpec search page. |
-| **View > Spectrum wavelengths in nm (not Å)** | Changes the unit of the wavelength axis between ångström (Å) and nanometre (nm). |
-
-To see the value at a point, put the pointer on the chart. FeStar shows the wavelength and the flux.
 
 ---
 
@@ -308,7 +334,7 @@ To search a smaller range, use the period range window:
 3. Type the oversampling (3). A larger number gives a finer step.
 4. Click **Run search** (4).
 
-**AI help.** The windows show **Let AI choose periods**. If you connected an AI provider, FeStar can pick the range for you. If you did not, click **Connect an AI provider** (see [section 10.4](#104-preferences)). FeStar sends only a summary of the data to the provider. It does not send the observations.
+**AI help.** The windows show **Let AI choose periods**. If you connected an AI provider, FeStar can pick the range for you. If you did not, click **Connect an AI provider** (see [section 11.4](#114-preferences)). FeStar sends only a summary of the data to the provider. It does not send the observations.
 
 ### 7.2 AoV (analysis of variance)
 
@@ -567,9 +593,61 @@ The **VeLa model** item is not available. VStar uses VeLa, a scripting language.
 
 ---
 
-## 10. Menus and settings
+## 10. Analyze a spectrum
 
-### 10.1 File menu
+Use this task to open the spectra of a star and look at them. There are two ways to open them. Then use the tools in the **Spectra** and **Spectra Comparison** tabs.
+
+### 10.1 Open the spectra
+
+Use one of these two ways.
+
+*Way A: from the star card*
+
+1. Load a star ([section 3.1](#31-load-from-the-aavso-international-database)).
+2. In the star card, click **Spectra**.
+
+FeStar opens the **Spectra** tab with the four newest spectra ([section 3.5.1](#351-load-spectra-from-the-star-card)).
+
+*Way B: from the light curve*
+
+1. Load a star and look at the **Light curve** tab.
+2. Find a spectrum icon along the top of the chart. Each icon is at the time of one spectrum.
+3. Click the icon.
+
+FeStar opens the **Spectra** tab and shows that spectrum first ([section 3.5.2](#352-open-a-spectrum-from-the-light-curve)).
+
+### 10.2 Look at one spectrum
+
+Use the tools in the **Spectra** tab ([section 3.5.3](#353-read-a-spectrum-chart)).
+
+| Tool | How to use it |
+|---|---|
+| Read a value | Put the pointer on the chart. |
+| Move | Drag with the left mouse button. |
+| Zoom | Hold **Ctrl** and turn the mouse wheel. Or drag with the right mouse button to zoom to a box. |
+| Show all | Double-click. |
+| More spectra | Click **Load more**. |
+| Change the unit | Click **View > Spectrum wavelengths in nm (not Å)**. |
+
+### 10.3 Compare spectra
+
+Use the tools in the **Spectra Comparison** tab ([section 3.5.4](#354-compare-spectra) and [section 3.5.5](#355-analysis-tools-on-the-comparison-chart)).
+
+1. In the **Spectra** tab, tick the check box of each spectrum you want. Click **Compare Spectra**.
+
+| Tool | How to use it |
+|---|---|
+| Hide or show a spectrum | Clear or tick its check box in the list under the chart. |
+| Find a spectrum | Put the pointer on its line or on its row in the list. The line gets its full colour. |
+| Show a spectral line | Put the pointer on a line name under the wavelength numbers. A dashed line shows on the chart. |
+| Keep a spectral line | Click the line name to pin it. Click it again to unpin it. |
+| Measure a distance | Hold **Shift** and click the first point. Click the second point. Press **Esc** to remove the measure. |
+
+---
+
+## 11. Menus and settings
+
+### 11.1 File menu
 
 ![The File menu](images/30-file-menu.png)
 
@@ -577,17 +655,17 @@ The **VeLa model** item is not available. VStar uses VeLa, a scripting language.
 - **Preferences…** (1) opens the settings window.
 - **Quit** closes FeStar.
 
-### 10.2 View menu
+### 11.2 View menu
 
 - **Reset zoom** shows all data again.
 - **Calendar dates on the chart** shows dates (UT) on the time axis instead of JD.
 - **Spectrum wavelengths in nm (not Å)** changes the unit in the spectra tab.
 
-### 10.3 Help menu
+### 11.3 Help menu
 
 The Help menu has links to this manual, to the VSX catalogue and to the BAA VSS database. It also shows the version of FeStar.
 
-### 10.4 Preferences
+### 11.4 Preferences
 
 ![The Preferences window](images/31-preferences.png)
 
@@ -607,13 +685,13 @@ FeStar keeps the key in the system keyring, not in a file. FeStar sends the prov
 
 Stellarium needs its Remote Control plugin on. N.I.N.A. needs the Advanced API plugin with its server started.
 
-### 10.5 Light and dark theme
+### 11.5 Light and dark theme
 
 Use the **Dark mode** switch at the upper right. FeStar keeps your choice.
 
 ---
 
-## 11. Troubleshooting
+## 12. Troubleshooting
 
 | Problem | What to do |
 |---|---|
@@ -628,7 +706,7 @@ Use the **Dark mode** switch at the upper right. FeStar keeps your choice.
 
 ---
 
-## 12. Data sources and licence
+## 13. Data sources and licence
 
 Please give credit to the data sources that you use:
 
