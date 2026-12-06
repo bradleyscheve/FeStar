@@ -9,6 +9,7 @@ The manual uses ASD-STE100 Simplified Technical English. Each step has one actio
 1. [About this manual](#1-about-this-manual)
 2. [Get and start FeStar](#2-get-and-start-festar)
 3. [Load a star](#3-load-a-star)
+   - **Task:** [Analyze a spectrum](#36-analyze-a-spectrum)
 4. [Set the filters](#4-set-the-filters)
 5. [Move around the light curve](#5-move-around-the-light-curve)
 6. [How to do an analysis](#6-how-to-do-an-analysis)
@@ -237,6 +238,51 @@ The **Spectra Comparison** tab has three tools to look at the lines of the spect
 2. Move the pointer. A tooltip follows the pointer and shows the distance in nm and in Å at that time.
 3. Click the second point. The chart keeps the two dashed lines and shows the distance in the middle.
 4. To remove the measure, press **Esc**. To start a new measure, hold **Shift** and click again.
+
+### 3.6 Analyze a spectrum
+
+Use this task to open the spectra of a star and look at them. There are two ways to open them. Then use the tools in the **Spectra** and **Spectra Comparison** tabs.
+
+**Step 1. Open the spectra.** Use one of these two ways.
+
+*Way A: from the star card*
+
+1. Load a star ([section 3.1](#31-load-from-the-aavso-international-database)).
+2. In the star card, click **Spectra**.
+
+FeStar opens the **Spectra** tab with the four newest spectra ([section 3.5.1](#351-load-spectra-from-the-star-card)).
+
+*Way B: from the light curve*
+
+1. Load a star and look at the **Light curve** tab.
+2. Find a spectrum icon along the top of the chart. Each icon is at the time of one spectrum.
+3. Click the icon.
+
+FeStar opens the **Spectra** tab and shows that spectrum first ([section 3.5.2](#352-open-a-spectrum-from-the-light-curve)).
+
+**Step 2. Look at one spectrum.** Use the tools in the **Spectra** tab ([section 3.5.3](#353-read-a-spectrum-chart)).
+
+| Tool | How to use it |
+|---|---|
+| Read a value | Put the pointer on the chart. |
+| Move | Drag with the left mouse button. |
+| Zoom | Hold **Ctrl** and turn the mouse wheel. Or drag with the right mouse button to zoom to a box. |
+| Show all | Double-click. |
+| More spectra | Click **Load more**. |
+| Change the unit | Click **View > Spectrum wavelengths in nm (not Å)**. |
+
+**Step 3. Compare spectra.** Use the tools in the **Spectra Comparison** tab ([section 3.5.4](#354-compare-spectra) and [section 3.5.5](#355-analysis-tools-on-the-comparison-chart)).
+
+1. In the **Spectra** tab, tick the check box of each spectrum you want. Click **Compare Spectra**.
+
+| Tool | How to use it |
+|---|---|
+| Hide or show a spectrum | Clear or tick its check box in the list under the chart. |
+| Find a spectrum | Put the pointer on its line or on its row in the list. The line gets its full colour. |
+| Show a spectral line | Put the pointer on a line name under the wavelength numbers. A dashed line shows on the chart. |
+| Keep a spectral line | Click the line name to pin it. Click it again to unpin it. |
+| Measure a distance | Hold **Shift** and click the first point. Click the second point. Press **Esc** to remove the measure. |
+---
 
 ## 4. Set the filters
 
