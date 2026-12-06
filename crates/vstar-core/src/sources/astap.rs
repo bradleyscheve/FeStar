@@ -236,6 +236,21 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_or_empty_folder_gives_a_clear_error() {
+        let missing = AstapDatabase::open(Path::new("/no/such/folder"))
+            .err()
+            .unwrap();
+        assert!(missing.to_string().contains("was not found"), "{missing}");
+        let dir = std::env::temp_dir().join("festar_empty_astap_test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let empty = AstapDatabase::open(&dir).err().unwrap();
+        assert!(
+            empty.to_string().contains("No V50 star database files"),
+            "{empty}"
+        );
+    }
+
+    #[test]
     fn rejects_bad_files() {
         assert!(decode_area(&[0; 10], 15.0).is_err());
         assert!(decode_area(&file(9, &[]), 15.0).is_err());
