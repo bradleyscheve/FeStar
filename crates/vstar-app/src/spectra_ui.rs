@@ -13,6 +13,9 @@ use crate::app::VStarApp;
 use crate::task::Task;
 use crate::theme;
 
+#[path = "line_ui.rs"]
+mod line;
+
 /// How many spectra the button loads.
 const COUNT: usize = 4;
 
@@ -51,6 +54,10 @@ pub struct SpectraState {
     /// The two points of the distance measurement, in ångströms.
     measure_a: Option<f64>,
     measure_b: Option<f64>,
+    /// The line picked in the Line Measurements tab: an index into `LINES`,
+    /// or `LINES.len()` for a typed wavelength.
+    line_choice: usize,
+    line_custom_nm: f64,
 }
 
 /// Spectral lines marked under the comparison chart: name and wavelength
@@ -354,6 +361,11 @@ impl VStarApp {
             .filter(|r| s.selected.is_empty() || s.selected.contains(&r.row.id))
             .collect();
         chosen.sort_by(|a, b| a.row.jd.total_cmp(&b.row.jd));
+        if s.compare.is_none() {
+            // Hα is the line most people want first.
+            s.line_choice = LINES.iter().position(|l| l.0 == "Hα").unwrap_or(0);
+            s.line_custom_nm = 656.3;
+        }
         s.compare = Some(chosen.iter().map(|r| r.row.id).collect());
         s.hidden.clear();
         self.tab = crate::app::Tab::SpectraComparison;

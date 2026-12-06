@@ -57,6 +57,7 @@ pub enum Tab {
     Spectra,
     /// Several spectra drawn together.
     SpectraComparison,
+    LineMeasurements,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1044,6 +1045,7 @@ impl VStarApp {
             }
             if self.spectra.compare.is_some() {
                 ui.selectable_value(&mut self.tab, Tab::SpectraComparison, "Spectra Comparison");
+                ui.selectable_value(&mut self.tab, Tab::LineMeasurements, "Line Measurements");
             }
             if let (Tab::PhasePlot, Some((period, epoch))) = (self.tab, self.phase.active) {
                 ui.separator();
@@ -1197,6 +1199,7 @@ impl eframe::App for VStarApp {
                 Tab::Model => self.show_model_tab(ui),
                 Tab::Spectra => self.show_spectra_tab(ui),
                 Tab::SpectraComparison => self.show_comparison_tab(ui),
+                Tab::LineMeasurements => self.show_line_tab(ui),
             }
         });
     }
