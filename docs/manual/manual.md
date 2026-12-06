@@ -60,7 +60,7 @@ All the examples use the star RR Lyr. RR Lyr is a pulsating star. Its period is 
 
 You do not need to install anything.
 
-If your graphics driver has problems with DirectX 12 or Vulkan, FeStar switches to OpenGL by itself and uses OpenGL from then on. If the window stays blank on an older computer, set the variable `VSTAR_OPENGL` to `1`. Then start FeStar again.
+If your graphics driver has problems with DirectX 12 or Vulkan, FeStar switches to OpenGL by itself. It keeps using OpenGL for five minutes, then tries DirectX 12 or Vulkan again at the next start. If the window stays blank on an older computer, set the variable `VSTAR_OPENGL` to `1`. Then start FeStar again.
 
 You can also open a file at start. Use this command: `festar path\to\observations.csv`.
 
@@ -103,12 +103,34 @@ After a star loads, the star card shows its type, its spectral type, the number 
 | Button | What it does |
 |---|---|
 | **Spectra** | Loads the four newest AAVSO spectra of the star in a new tab ([section 3.5.1](#351-load-spectra-from-the-star-card)). |
-| **VSP** | Opens the AAVSO chart for the star. |
+| **Finder chart** | Opens a finder chart of the star in a window ([section 3.3.1](#331-finder-chart)). |
 | **VSX** | Opens the VSX page of the star. |
 | **Stellarium** | Points Stellarium at the star. |
 | **NINA** | Sends the position of the star to N.I.N.A. |
 
 The Stellarium and NINA buttons need the program locations in **File > Preferences** (see [section 11.4](#114-preferences)).
+
+#### 3.3.1 Finder chart
+
+The **Finder chart** button opens a chart of the sky around the star. Use the **Chart size** list to change the size of the field.
+
+FeStar can make the chart from two sources. Choose the source in **File > Preferences**, in the **Finder chart** section.
+
+| Source | How it works |
+|---|---|
+| **AAVSO VSP** | FeStar downloads the chart from the AAVSO Variable Star Plotter. You must be online and VSP must be up. |
+| **Local database (ASTAP V50)** | FeStar draws the chart from the ASTAP V50 star database on your computer. You do not need the internet. |
+
+For the local database, set these items:
+
+1. In **Folder**, put the folder that has the V50 files (the names look like `v50_1914.1476`). FeStar fills in the usual folder for your system. You can change it, or click **Browse…**. Click **Default** to go back to the usual folder.
+2. In **Faintest star**, set the faintest magnitude that FeStar shows. The default is 15.
+
+On a local chart, north is up and east is to the left. The star has a red ring. FeStar labels up to six comparison stars. These are the stars with magnitudes closest to the magnitude of the star. A label is the magnitude in tenths without a decimal point: 13.2 is shown as 132.
+
+> **Note.** A local chart is not an AAVSO sequence. The magnitudes are V values that ASTAP calculated from Gaia data. They can be wrong for very red stars. The stars have no AAVSO labels or chart ID. Do not use them for reports that need an AAVSO sequence.
+
+If the folder or a file is missing, FeStar shows an error. It does not use VSP in its place.
 
 ### 3.4 One tab for each star
 
@@ -709,13 +731,14 @@ The **Dark mode** switch at the upper right changes between the dark and the lig
 |---|---|
 | The window is blank. | Set `VSTAR_OPENGL=1` and start FeStar again. |
 | FeStar says it could not start. | Update your graphics driver. Send the files `startup.log` and `crash.log` with your bug report. On Windows they are in `%APPDATA%\VStar-RS\data`. |
-| FeStar uses OpenGL, but your graphics driver now works. | Delete the file `graphics.txt` in `%APPDATA%\VStar-RS\data`. FeStar tries DirectX 12 again at the next start. |
+| FeStar uses OpenGL, but your graphics driver now works. | Close FeStar and start it again after five minutes. FeStar then tries DirectX 12 again. |
 | The star does not load. | Check the name. Try the name that VSX uses. Check your internet connection. |
 | The period search finds no clear peak. | Show more bands or more observers. Change the period range. Check the data for bad points. |
 | AoV does not find the period. | Make the range include the period you expect. The default range starts at about 1.7 days. |
 | The phase plot is a cloud of points. | The period is wrong, or the period changes. Try an alias or another period. Use WWZ. |
 | The WWZ run is slow. | Use a smaller frequency range or a bigger step. |
-| The VSP chart does not show. | Click **Open VSP on the web**. |
+| The finder chart does not show (VSP). | Click **Open VSP on the web**, or use the local database in **File > Preferences**. |
+| The finder chart shows an error about the star database (local). | Check the folder in **File > Preferences**. It must have the V50 files, for example `v50_1914.1476`. |
 | The AI buttons are off. | Connect an AI provider in **File > Preferences**. |
 
 ---

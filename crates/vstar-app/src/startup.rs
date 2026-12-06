@@ -15,7 +15,8 @@
 //! that kills the process can't be caught, so a marker file names the renderer
 //! being tried, and it is removed once a few frames have been drawn. If the
 //! marker is still there at the next start, that renderer killed FeStar and
-//! startup skips it. The renderer that worked is remembered in `graphics.txt`.
+//! startup skips it. The renderer that worked is remembered in `graphics.txt`
+//! for five minutes; after that the usual renderer is tried again.
 //!
 //! Everything is written to `startup.log`, a panic is written to `crash.log`,
 //! and a message box says where they are when FeStar can't start at all.
@@ -171,7 +172,11 @@ fn install_panic_hook() {
         }
         log(&format!("panic: {message}"));
         default_hook(info);
-        if CONFIRMED.load(Ordering::SeqCst) {
+        // Only a panic on the main (window) thread closes FeStar. A panic in a
+        // background job (a period search, a download) ends just that job,
+        // which then reports an error, so it gets no "has to close" box.
+        let on_main_thread = std::thread::current().name() == Some("main");
+        if CONFIRMED.load(Ordering::SeqCst) && on_main_thread {
             show_error(
                 "FeStar has crashed",
                 &format!(
@@ -207,6 +212,29 @@ pub fn frame_drawn() {
         }
     }
     log(&format!("window is drawing with {}", attempt.describe()));
+}
+
+/// How long a fallback renderer is remembered. After this FeStar tries the
+/// usual renderer again, so a one-off failure (two copies started at once, a
+/// driver being updated) doesn't leave it on OpenGL for good.
+const FALLBACK_MEMORY: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+
+/// The renderer saved in `graphics.txt`, if it was saved less than
+/// [`FALLBACK_MEMORY`] ago. An older one is removed.
+fn saved_fallback() -> Option<String> {
+    let path = saved_path()?;
+    let modified = std::fs::metadata(&path).ok()?.modified().ok()?;
+    // A clock set backwards gives an error here: treat that as recent.
+    let age = modified.elapsed().unwrap_or_default();
+    if age > FALLBACK_MEMORY {
+        let _ = std::fs::remove_file(&path);
+        log(&format!(
+            "the fallback renderer was chosen {} minutes ago; trying the usual one again",
+            age.as_secs() / 60
+        ));
+        return None;
+    }
+    std::fs::read_to_string(path).ok()
 }
 
 /// Set on a copy of FeStar started to try the next renderer.
@@ -245,7 +273,7 @@ pub fn run(options: eframe::NativeOptions, open_file: Option<PathBuf>) -> eframe
     if std::env::var_os("VSTAR_OPENGL").is_some() {
         start = Attempt::index_of("opengl").unwrap_or(0);
         log("VSTAR_OPENGL is set: using OpenGL");
-    } else if let Some(saved) = saved_path().and_then(|p| std::fs::read_to_string(p).ok())
+    } else if let Some(saved) = saved_fallback()
         && let Some(i) = Attempt::index_of(&saved)
     {
         start = i;

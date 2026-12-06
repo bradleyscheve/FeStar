@@ -8,6 +8,7 @@ use vstar_core::http::ReqwestClient;
 use vstar_core::secrets::{KeyringStore, MemoryStore, SecretStore};
 
 use crate::external::ExternalApps;
+use crate::finder_ui::{FinderSettings, FinderSource};
 use crate::task::Task;
 use crate::theme;
 
@@ -95,6 +96,7 @@ impl PrefsState {
         config: &mut AiConfig,
         apps: &mut ExternalApps,
         look: &mut (theme::ThemeStyle, bool),
+        finder: &mut FinderSettings,
         secrets: &Secrets,
     ) {
         if !self.open {
@@ -123,6 +125,9 @@ impl PrefsState {
                         ui.add_space(10.0);
                         ui.separator();
                         external_contents(ui, apps);
+                        ui.add_space(10.0);
+                        ui.separator();
+                        finder_contents(ui, finder);
                     });
             });
         self.open = open;
@@ -457,4 +462,55 @@ fn external_contents(ui: &mut egui::Ui, apps: &mut ExternalApps) {
         )
         .weak(),
     );
+}
+
+/// Where finder charts come from: AAVSO's VSP, or a local ASTAP star database.
+fn finder_contents(ui: &mut egui::Ui, finder: &mut FinderSettings) {
+    ui.label(RichText::new("Finder chart").strong().size(16.0));
+    ui.label("The star card's Finder chart button makes its chart from this source.");
+    ui.add_space(6.0);
+    ui.radio_value(
+        &mut finder.source,
+        FinderSource::Vsp,
+        "AAVSO VSP (needs the internet)",
+    );
+    ui.radio_value(
+        &mut finder.source,
+        FinderSource::LocalDatabase,
+        "Local database (ASTAP V50)",
+    );
+    ui.add_enabled_ui(finder.source == FinderSource::LocalDatabase, |ui| {
+        ui.horizontal(|ui| {
+            ui.label("Folder");
+            ui.add(egui::TextEdit::singleline(&mut finder.database_dir).desired_width(300.0));
+            if ui.button("Browse…").clicked()
+                && let Some(dir) = rfd::FileDialog::new().pick_folder()
+            {
+                finder.database_dir = dir.display().to_string();
+            }
+            if ui.button("Default").clicked() {
+                finder.database_dir = vstar_core::finder::default_database_dir()
+                    .display()
+                    .to_string();
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label("Faintest star");
+            ui.add(
+                egui::DragValue::new(&mut finder.faint_limit)
+                    .range(8.0..=20.0)
+                    .speed(0.1)
+                    .fixed_decimals(1),
+            );
+            ui.label(RichText::new("magnitude").weak());
+        });
+        ui.label(
+            RichText::new(
+                "The chart labels up to 6 comparison stars whose magnitude is closest to the \
+                 star's. Their magnitudes are approximate V values worked out from Gaia, not \
+                 an AAVSO sequence.",
+            )
+            .weak(),
+        );
+    });
 }

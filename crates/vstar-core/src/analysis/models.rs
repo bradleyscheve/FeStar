@@ -414,7 +414,9 @@ impl Spline {
             + ((a * a * a - a) * self.m[i] + (b * b * b - b) * self.m[i + 1]) * h * h / 6.0;
         // Observations close together in time make a natural spline swing far
         // outside the data. Keep each piece between its two knots.
-        v.clamp(self.y[i].min(self.y[i + 1]), self.y[i].max(self.y[i + 1]))
+        // (`max`/`min` rather than `clamp`, which panics on a NaN.)
+        v.max(self.y[i].min(self.y[i + 1]))
+            .min(self.y[i].max(self.y[i + 1]))
     }
 }
 
@@ -444,6 +446,12 @@ pub fn loess_fit(ts: &TimeSeries, bandwidth: f64, robustness: usize) -> Result<M
     }
     let (x, y) = distinct_times(ts);
     let smooth = loess_smooth(&x, &y, bandwidth, robustness)?;
+    // Outliers can leave a window with no weight at all, which gives NaN.
+    if smooth.iter().any(|v| !v.is_finite()) {
+        return Err(Error::Analysis(
+            "the Loess fit failed for these observations; try a larger bandwidth".into(),
+        ));
+    }
     let spline = Spline::natural(&x, &smooth);
     let fit: Vec<f64> = ts.jd.iter().map(|&t| spline.value(t)).collect();
     let curve = grid(ts, 2000)

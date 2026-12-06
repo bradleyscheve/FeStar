@@ -126,8 +126,10 @@ pub fn parse_fits(bytes: &[u8], id: u64) -> Result<Spectrum> {
         ));
     }
     let bytes_per = (bitpix.unsigned_abs() / 8) as usize;
-    let data = bytes
-        .get(data_start..data_start + n * bytes_per)
+    let data = n
+        .checked_mul(bytes_per)
+        .and_then(|len| data_start.checked_add(len))
+        .and_then(|end| bytes.get(data_start..end))
         .ok_or_else(|| Error::Parse("the FITS file is shorter than its header says".into()))?;
     let (bzero, bscale) = (
         header.number("BZERO").unwrap_or(0.0),
