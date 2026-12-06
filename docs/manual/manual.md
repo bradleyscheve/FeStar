@@ -282,6 +282,7 @@ FeStar opens the **Spectra** tab and shows that spectrum first ([section 3.5.2](
 | Show a spectral line | Put the pointer on a line name under the wavelength numbers. A dashed line shows on the chart. |
 | Keep a spectral line | Click the line name to pin it. Click it again to unpin it. |
 | Measure a distance | Hold **Shift** and click the first point. Click the second point. Press **Esc** to remove the measure. |
+
 ---
 
 ## 4. Set the filters
