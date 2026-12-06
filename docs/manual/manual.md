@@ -685,9 +685,21 @@ FeStar keeps the key in the system keyring, not in a file. FeStar sends the prov
 
 Stellarium needs its Remote Control plugin on. N.I.N.A. needs the Advanced API plugin with its server started.
 
-### 11.5 Light and dark theme
+### 11.5 Themes
 
-Use the **Dark mode** switch at the upper right. FeStar keeps your choice.
+FeStar has four themes:
+
+| Theme | Look |
+|---|---|
+| Default Dark | Grey panels, rounded buttons. |
+| Default Light | The light version of Default Dark. |
+| Console Dark | Near-black panels, a monospace font, thin outlines and sharp corners. |
+| Console Light | The light version of Console Dark. |
+
+1. Click **File > Preferences…**.
+2. Select a theme in the **Theme** list. FeStar changes the theme immediately.
+
+The **Dark mode** switch at the upper right changes between the dark and the light version of the theme. FeStar keeps your choice.
 
 ---
 

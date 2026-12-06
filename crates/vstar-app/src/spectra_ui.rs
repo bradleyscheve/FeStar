@@ -393,6 +393,8 @@ impl VStarApp {
         let plot_height = (ui.available_height() - list_height).max(160.0);
         let hover_before = s.hover;
         let mut hover_now: Option<u64> = None;
+        let saved_text = ui.visuals().override_text_color;
+        theme::plot_style(ui);
         let shown = Plot::new(("spectra_comparison", s.star.clone()))
             .height(plot_height)
             .y_axis_label("Flux")
@@ -472,6 +474,7 @@ impl VStarApp {
                     );
                 }
             });
+        ui.visuals_mut().override_text_color = saved_text;
         // Name the common spectral lines under the wavelength numbers.
         let frame = *shown.transform.frame();
         let axis_bottom = shown.response.rect.bottom();

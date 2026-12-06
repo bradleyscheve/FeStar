@@ -94,6 +94,7 @@ impl PrefsState {
         ctx: &egui::Context,
         config: &mut AiConfig,
         apps: &mut ExternalApps,
+        look: &mut (theme::ThemeStyle, bool),
         secrets: &Secrets,
     ) {
         if !self.open {
@@ -110,10 +111,19 @@ impl PrefsState {
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .min_width(460.0)
             .show(ctx, |ui| {
-                self.contents(ui, config, secrets);
-                ui.add_space(10.0);
-                ui.separator();
-                external_contents(ui, apps);
+                // Scrolls when the window is taller than the screen.
+                egui::ScrollArea::vertical()
+                    .max_height(ctx.content_rect().height() - 80.0)
+                    .min_scrolled_height((ctx.content_rect().height() - 80.0).min(640.0))
+                    .show(ui, |ui| {
+                        theme_contents(ui, look);
+                        ui.add_space(10.0);
+                        ui.separator();
+                        self.contents(ui, config, secrets);
+                        ui.add_space(10.0);
+                        ui.separator();
+                        external_contents(ui, apps);
+                    });
             });
         self.open = open;
     }
@@ -345,6 +355,41 @@ impl PrefsState {
             );
         });
     }
+}
+
+/// The theme picker: a look (Default or Console) in dark or light.
+fn theme_contents(ui: &mut egui::Ui, look: &mut (theme::ThemeStyle, bool)) {
+    use theme::ThemeStyle::{Console, Default};
+    ui.label(RichText::new("Theme").strong().size(16.0));
+    let name = |l: (theme::ThemeStyle, bool)| match l {
+        (Default, true) => "Default Dark",
+        (Default, false) => "Default Light",
+        (Console, true) => "Console Dark",
+        (Console, false) => "Console Light",
+    };
+    ui.horizontal(|ui| {
+        ui.label("Theme");
+        egui::ComboBox::from_id_salt("theme_choice")
+            .selected_text(name(*look))
+            .width(180.0)
+            .show_ui(ui, |ui| {
+                for l in [
+                    (Default, true),
+                    (Default, false),
+                    (Console, true),
+                    (Console, false),
+                ] {
+                    ui.selectable_value(look, l, name(l));
+                }
+            });
+    });
+    ui.label(
+        RichText::new(
+            "Console uses a monospace font, thin outlines and sharp corners. \
+             The switch on the menu bar flips between the dark and light version of the theme.",
+        )
+        .weak(),
+    );
 }
 
 /// Where Stellarium and N.I.N.A. are, for the buttons on the star card.

@@ -335,7 +335,14 @@ fn spectrum_marks(
     let tex = spectrum_icon(ui, dark);
     let frame = *transform.frame();
     let painter = ui.painter().with_clip_rect(frame);
-    let (fill, edge) = if dark {
+    let console = theme::is_console();
+    let (fill, edge) = if console {
+        // Console: the panel colour with a thin outline, like its buttons.
+        (
+            ui.visuals().window_fill.gamma_multiply(0.95),
+            ui.visuals().widgets.noninteractive.bg_stroke.color,
+        )
+    } else if dark {
         (
             egui::Color32::from_rgba_unmultiplied(30, 30, 30, 235),
             egui::Color32::from_gray(120),
@@ -362,14 +369,20 @@ fn spectrum_marks(
             ui.scope_id().with(("spectrum_mark", row.id)),
             egui::Sense::click(),
         );
-        let fill = if response.hovered() {
+        let hovered = response.hovered();
+        let fill = if hovered {
             fill.gamma_multiply(1.0).blend(edge.gamma_multiply(0.35))
         } else {
             fill
         };
+        let edge = if console && hovered {
+            ui.visuals().widgets.hovered.bg_stroke.color
+        } else {
+            edge
+        };
         painter.rect(
             rect,
-            4.0,
+            if console { 3.0 } else { 4.0 },
             fill,
             egui::Stroke::new(1.0, edge),
             egui::StrokeKind::Inside,
