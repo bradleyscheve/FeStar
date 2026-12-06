@@ -172,6 +172,9 @@ impl UpdateState {
                         if data.len() < 100_000 {
                             return Err(Error::Network("the downloaded file is too small".into()));
                         }
+                        // Only a file that matches the release's checksum is installed.
+                        let checksum = http.get_text(&u.checksum_url)?;
+                        update::verify(&data, &checksum)?;
                         replace_program(&data)
                     },
                 ));

@@ -21,10 +21,10 @@ const COUNT: usize = 4;
 
 #[derive(Default)]
 pub struct SpectraState {
-    task: Option<Task<Vec<Record>>>,
+    task: Option<Task<avspec::Fetched>>,
     /// A "load more" request in progress, and whether the last one found
     /// nothing new.
-    more_task: Option<Task<Vec<Record>>>,
+    more_task: Option<Task<avspec::Fetched>>,
     no_more: bool,
     records: Vec<Record>,
     error: Option<String>,
@@ -38,7 +38,7 @@ pub struct SpectraState {
     rows_task: Option<Task<Vec<SpectrumRow>>>,
     rows_asked: bool,
     /// A single spectrum fetched after a click on the light curve.
-    one_task: Option<Task<Vec<Record>>>,
+    one_task: Option<Task<avspec::Fetched>>,
     /// Spectra ticked in the Spectra tab, to compare.
     selected: HashSet<u64>,
     /// The spectra in the Spectra Comparison tab, oldest first, once it has
@@ -240,7 +240,7 @@ impl VStarApp {
             self.tab = crate::app::Tab::Spectra;
             match result {
                 Ok(mut one) => {
-                    for rec in one.drain(..) {
+                    for rec in one.records.drain(..) {
                         self.spectra.records.retain(|r| r.row.id != rec.row.id);
                         self.spectra.records.insert(0, rec);
                     }
@@ -252,8 +252,11 @@ impl VStarApp {
             self.spectra.more_task = None;
             match result {
                 Ok(mut more) => {
-                    self.spectra.no_more = more.len() < COUNT;
-                    self.spectra.records.append(&mut more);
+                    self.spectra.no_more = more.tried() < COUNT;
+                    if let Some(note) = more.failure_note() {
+                        self.show_status_error(note);
+                    }
+                    self.spectra.records.append(&mut more.records);
                 }
                 Err(e) => self.spectra.error = Some(e.to_string()),
             }
@@ -263,7 +266,13 @@ impl VStarApp {
         };
         self.spectra.task = None;
         match result {
-            Ok(records) => self.spectra.records = records,
+            Ok(fetched) => {
+                // Show the ones that arrived; say on the status bar which didn't.
+                if let Some(note) = fetched.failure_note() {
+                    self.show_status_error(note);
+                }
+                self.spectra.records = fetched.records;
+            }
             Err(e) => {
                 self.spectra.records.clear();
                 self.spectra.error = Some(e.to_string());

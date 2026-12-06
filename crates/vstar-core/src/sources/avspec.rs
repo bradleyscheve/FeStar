@@ -235,9 +235,40 @@ pub fn download(http: &dyn HttpClient, id: u64) -> Result<Vec<u8>> {
     )))
 }
 
+/// The result of downloading several spectra: those that worked, and why
+/// each of the others didn't.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Fetched {
+    pub records: Vec<Record>,
+    pub failed: Vec<(SpectrumRow, String)>,
+}
+
+impl Fetched {
+    /// How many spectra were tried.
+    pub fn tried(&self) -> usize {
+        self.records.len() + self.failed.len()
+    }
+
+    /// A one-line note for the status bar about the ones that failed, or
+    /// `None` if all of them worked.
+    pub fn failure_note(&self) -> Option<String> {
+        let (first_row, first_reason) = self.failed.first()?;
+        let mut note = format!(
+            "{} of {} spectra couldn't be downloaded from AVSpec",
+            self.failed.len(),
+            self.tried()
+        );
+        note.push_str(&format!(
+            " (the one of {} by {}: {first_reason})",
+            first_row.date, first_row.observer
+        ));
+        Some(note)
+    }
+}
+
 /// The `count` most recent spectra of a star after the first `skip`,
 /// downloaded and read. Fewer come back when AVSpec has no more to list.
-pub fn latest(http: &dyn HttpClient, name: &str, skip: usize, count: usize) -> Result<Vec<Record>> {
+pub fn latest(http: &dyn HttpClient, name: &str, skip: usize, count: usize) -> Result<Fetched> {
     let rows = search(http, name)?;
     if rows.is_empty() {
         return Err(Error::Analysis(format!(
@@ -247,22 +278,37 @@ pub fn latest(http: &dyn HttpClient, name: &str, skip: usize, count: usize) -> R
     }
     fetch(
         http,
-        &rows[skip.min(rows.len())..rows.len().min(skip + count)],
+        &rows[skip.min(rows.len())..rows.len().min(skip.saturating_add(count))],
     )
 }
 
-/// Download and read the spectra of the given rows.
-pub fn fetch(http: &dyn HttpClient, rows: &[SpectrumRow]) -> Result<Vec<Record>> {
-    rows.iter()
-        .map(|row| {
-            let bytes = download(http, row.id)?;
-            let spectrum = spectra::parse_fits(&bytes, row.id)?;
-            Ok(Record {
+/// Download and read the spectra of the given rows. One that fails doesn't
+/// stop the others; it is an error only if none of them worked.
+pub fn fetch(http: &dyn HttpClient, rows: &[SpectrumRow]) -> Result<Fetched> {
+    let mut out = Fetched::default();
+    for row in rows {
+        let result = download(http, row.id).and_then(|bytes| spectra::parse_fits(&bytes, row.id));
+        match result {
+            Ok(spectrum) => out.records.push(Record {
                 row: row.clone(),
                 spectrum,
-            })
-        })
-        .collect()
+            }),
+            Err(e) => out.failed.push((row.clone(), e.to_string())),
+        }
+    }
+    if out.records.is_empty()
+        && let Some((_, reason)) = out.failed.first()
+    {
+        return Err(Error::Analysis(if out.failed.len() == 1 {
+            reason.clone()
+        } else {
+            format!(
+                "none of the {} spectra could be downloaded from AVSpec ({reason})",
+                out.failed.len()
+            )
+        }));
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -356,6 +402,54 @@ mod tests {
         };
         let err = latest(&some, "del cep", 0, 4).unwrap_err();
         assert!(err.to_string().contains("couldn't download"));
+    }
+
+    /// Gives a FITS file for spectrum 5 and a web page for the rest.
+    struct HalfWorking;
+
+    impl HttpClient for HalfWorking {
+        fn get_text(&self, _url: &str) -> Result<String> {
+            Ok("<html>no form</html>".into())
+        }
+        fn get_bytes(&self, url: &str) -> Result<Vec<u8>> {
+            if url.ends_with("/5") {
+                let mut header = String::new();
+                for card in [
+                    "SIMPLE  =                    T",
+                    "BITPIX  =                    8",
+                    "NAXIS   =                    1",
+                    "NAXIS1  =                    4",
+                    "END",
+                ] {
+                    header.push_str(&format!("{card:<80}"));
+                }
+                let mut bytes = format!("{header:<2880}").into_bytes();
+                bytes.extend([1, 2, 3, 4]);
+                Ok(bytes)
+            } else {
+                Ok(b"<html>not a fits file</html>".to_vec())
+            }
+        }
+    }
+
+    #[test]
+    fn spectra_that_download_are_kept_when_others_fail() {
+        let row = |id: u64| SpectrumRow {
+            id,
+            star: "del Cep".into(),
+            observer: "OBS".into(),
+            date: "2025-01-01".into(),
+            jd: 2460000.0,
+            exposure_s: None,
+            resolution: None,
+        };
+        let got = fetch(&HalfWorking, &[row(5), row(6)]).unwrap();
+        assert_eq!(got.records.len(), 1);
+        assert_eq!(got.records[0].row.id, 5);
+        assert_eq!(got.failed.len(), 1);
+        assert!(got.failure_note().unwrap().starts_with("1 of 2 spectra"));
+        // None worked: an error.
+        assert!(fetch(&HalfWorking, &[row(6), row(7)]).is_err());
     }
 }
 
