@@ -303,21 +303,34 @@ fn viridis_like(t: f64) -> Color32 {
     Color32::WHITE
 }
 
-fn wwz_image(t: &wwz::Transform) -> ColorImage {
+/// The heat map as a picture at most `max_side` pixels wide and high. The
+/// graphics card can't hold a bigger texture (FeStar would crash), so a
+/// bigger map is shrunk, keeping the strongest cell under each pixel so that
+/// narrow peaks don't disappear.
+fn wwz_image(t: &wwz::Transform, max_side: usize) -> ColorImage {
     let (w, h) = (t.taus.len(), t.frequencies.len());
+    let max_side = max_side.max(1);
+    let (ow, oh) = (w.clamp(1, max_side), h.clamp(1, max_side));
     let max = t.stats.iter().map(|s| s.wwz).fold(0.0, f64::max).max(1e-12);
-    let mut pixels = vec![Color32::BLACK; w * h];
+    let mut cells = vec![0.0f64; ow * oh];
     // The first row of the picture is the top, so the lowest value on the
     // vertical axis (the first frequency step, or the shortest period)
     // goes in the last row.
     for ti in 0..w {
+        let ox = ti * ow / w;
         for (fi, s) in t.row(ti).iter().enumerate() {
-            pixels[(h - 1 - fi) * w + ti] = viridis_like((s.wwz / max).powf(0.7));
+            let oy = oh - 1 - fi * oh / h;
+            let c = &mut cells[oy * ow + ox];
+            *c = c.max(s.wwz);
         }
     }
+    let pixels = cells
+        .into_iter()
+        .map(|v| viridis_like((v / max).powf(0.7)))
+        .collect();
     ColorImage {
-        size: [w, h],
-        source_size: egui::vec2(w as f32, h as f32),
+        size: [ow, oh],
+        source_size: egui::vec2(ow as f32, oh as f32),
         pixels,
     }
 }
@@ -478,9 +491,10 @@ impl VStarApp {
                     decay: num(&f.wwz_decay, "The decay constant")?,
                     time_divisions: num(&f.wwz_divisions, "The time divisions")?,
                 };
+                let max_side = ctx.input(|i| i.max_texture_side);
                 Ok(Task::spawn(ctx, "WWZ", move |h| {
                     let t = wwz::transform(&ts, params, &|x| h.report(x))?;
-                    let image = wwz_image(&t);
+                    let image = wwz_image(&t, max_side);
                     Ok(Output::Wwz(Box::new(WwzView {
                         summary: format!(
                             "{} times by {} {}s, decay {}, {n_used} observations.",
@@ -1290,5 +1304,50 @@ fn show_wwz(
                     });
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn transform(w: usize, h: usize) -> wwz::Transform {
+        let frequencies: Vec<f64> = (1..=h).map(|i| i as f64).collect();
+        let taus: Vec<f64> = (0..w).map(|i| i as f64).collect();
+        let mut stats = Vec::new();
+        for &tau in &taus {
+            for &frequency in &frequencies {
+                stats.push(wwz::Stat {
+                    tau,
+                    frequency,
+                    // One strong cell, which must survive the shrinking.
+                    wwz: if tau == 3.0 && frequency == 5000.0 {
+                        10.0
+                    } else {
+                        1.0
+                    },
+                    semi_amplitude: 0.0,
+                    mean_mag: 0.0,
+                    neff: 0.0,
+                });
+            }
+        }
+        wwz::Transform {
+            stats,
+            maxima: Vec::new(),
+            taus,
+            frequencies,
+        }
+    }
+
+    #[test]
+    fn a_big_wwz_map_is_shrunk_to_fit_the_graphics_card() {
+        let img = wwz_image(&transform(20, 10_000), 2048);
+        assert_eq!(img.size, [20, 2048]);
+        assert_eq!(img.pixels.len(), 20 * 2048);
+        // The strongest cell is drawn in the brightest colour.
+        assert!(img.pixels.contains(&viridis_like(1.0)));
+        // A small map is unchanged.
+        assert_eq!(wwz_image(&transform(20, 30), 2048).size, [20, 30]);
     }
 }

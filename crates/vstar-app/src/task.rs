@@ -65,6 +65,16 @@ impl<T: Send + 'static> Task<T> {
     }
 }
 
+/// A task that is dropped (its star's tab closed, its result replaced) is
+/// told to stop, so a search nobody will see doesn't keep the CPU busy.
+/// Searches stop at their next progress report; a download that is already
+/// under way finishes, and its result is thrown away.
+impl<T> Drop for Task<T> {
+    fn drop(&mut self) {
+        self.cancel();
+    }
+}
+
 impl<T> Task<T> {
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed);
@@ -80,8 +90,36 @@ impl<T> Task<T> {
             Ok(r) => Some(r),
             Err(mpsc::TryRecvError::Empty) => None,
             Err(mpsc::TryRecvError::Disconnected) => Some(Err(vstar_core::Error::Network(
-                "the background task stopped unexpectedly".into(),
+                "the background task stopped unexpectedly (details are in crash.log)".into(),
             ))),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dropping_a_task_stops_its_work() {
+        let ctx = egui::Context::default();
+        let (tx, rx) = mpsc::channel();
+        let task = Task::spawn(&ctx, "long search", move |h| {
+            // Report progress until told to stop, like a period search.
+            for _ in 0..2_000 {
+                if !h.report(0.5) {
+                    let _ = tx.send(true);
+                    return Ok(());
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            let _ = tx.send(false);
+            Ok(())
+        });
+        drop(task);
+        let stopped = rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("the work should end soon after the task is dropped");
+        assert!(stopped);
     }
 }

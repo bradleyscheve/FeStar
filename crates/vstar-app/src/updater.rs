@@ -5,6 +5,7 @@
 //! computer, puts it in place of the running program and starts it again.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use egui::RichText;
 use vstar_core::http::{HttpClient, ReqwestClient};
@@ -24,7 +25,8 @@ const CURRENT: &str = env!("CARGO_PKG_VERSION");
 #[derive(Default)]
 pub struct UpdateState {
     check: Option<Task<Option<Update>>>,
-    install: Option<Task<()>>,
+    /// Gives the path of the new program once it is in place.
+    install: Option<Task<PathBuf>>,
     available: Option<Update>,
     error: Option<String>,
     started: bool,
@@ -105,12 +107,21 @@ impl UpdateState {
         if let Some(result) = self.install.as_ref().and_then(Task::poll) {
             self.install = None;
             match result {
-                Ok(()) => {
+                Ok(exe) => {
                     // The new program is in place: start it and close this one.
-                    if let Ok(exe) = std::env::current_exe() {
-                        let _ = std::process::Command::new(exe).spawn();
+                    // The path comes from before the swap: on Linux,
+                    // current_exe() now names the replaced file "(deleted)".
+                    match std::process::Command::new(&exe).spawn() {
+                        Ok(_) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                        // Stay open, so the user isn't left with nothing.
+                        Err(e) => {
+                            self.available = None;
+                            self.error = Some(format!(
+                                "the new version is installed but couldn't be started \
+                                 ({e}). Close FeStar and open it again."
+                            ));
+                        }
                     }
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
                 Err(e) => self.error = Some(e.to_string()),
             }
@@ -126,6 +137,11 @@ impl UpdateState {
             return true;
         }
         let Some(u) = &self.available else {
+            // Installed but not restarted: say so until FeStar is reopened.
+            if let Some(e) = &self.error {
+                ui.colored_label(ui.visuals().error_fg_color, format!("Update: {e}"));
+                return true;
+            }
             return false;
         };
         let version = u.version.clone();
@@ -149,12 +165,17 @@ impl UpdateState {
                     ui.ctx(),
                     format!("Downloading FeStar {}", u.version),
                     move |_| {
-                        let http = ReqwestClient::new()?;
+                        // The program is tens of megabytes: allow a slow line
+                        // more than the usual two minutes.
+                        let http = ReqwestClient::with_timeout(Duration::from_secs(20 * 60))?;
                         let data = http.get_bytes(&u.asset_url)?;
                         if data.len() < 100_000 {
                             return Err(Error::Network("the downloaded file is too small".into()));
                         }
-                        replace_program(&data).map(|_| ())
+                        // Only a file that matches the release's checksum is installed.
+                        let checksum = http.get_text(&u.checksum_url)?;
+                        update::verify(&data, &checksum)?;
+                        replace_program(&data)
                     },
                 ));
             }

@@ -1,7 +1,8 @@
 name: Release
 
 # Push a tag such as v0.1.0 to build the Windows app and the Linux app and
-# attach festar.exe and festar-linux-x86_64.tar.gz to a GitHub Release. The link
+# attach festar.exe and festar-linux-x86_64.tar.gz (each with a .sha256
+# checksum file for the Update button) to a GitHub Release. The link
 # https://github.com/bradleyscheve/FeStar/releases/latest/download/festar.exe
 # then always gives the newest version.
 on:
@@ -30,11 +31,18 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Release build
         run: cargo build --release -p vstar-app
+      # FeStar's Update button installs only a file that matches this checksum.
+      - name: Checksum
+        shell: bash
+        working-directory: target/release
+        run: sha256sum festar.exe > festar.exe.sha256 && cat festar.exe.sha256
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
-          files: target/release/festar.exe
+          files: |
+            target/release/festar.exe
+            target/release/festar.exe.sha256
           generate_release_notes: true
 
   linux:
@@ -54,8 +62,11 @@ jobs:
           mkdir festar-linux-x86_64
           cp target/release/festar packaging/linux/festar.png packaging/linux/festar.desktop packaging/linux/install.sh festar-linux-x86_64/
           tar czf festar-linux-x86_64.tar.gz festar-linux-x86_64
+          sha256sum festar-linux-x86_64.tar.gz > festar-linux-x86_64.tar.gz.sha256
       - name: Add it to the release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
-          files: festar-linux-x86_64.tar.gz
+          files: |
+            festar-linux-x86_64.tar.gz
+            festar-linux-x86_64.tar.gz.sha256

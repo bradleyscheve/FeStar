@@ -53,7 +53,7 @@ run under the **Actions** tab and download the `festar-windows` artifact. It
 contains `festar.exe`, which runs without installing anything.
 
 If the graphics driver can't run DirectX 12 or Vulkan, FeStar switches to
-OpenGL by itself and remembers that choice. If the window stays blank on an
+OpenGL by itself and remembers that choice for five minutes. If the window stays blank on an
 older PC, set the environment variable `VSTAR_OPENGL=1` to use OpenGL from the
 start. When FeStar can't start at all it says so in a message box, and the
 details are in `startup.log` and `crash.log` in `%APPDATA%\VStar-RS\data`.

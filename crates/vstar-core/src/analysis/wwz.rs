@@ -97,31 +97,60 @@ fn round_step(x: f64) -> f64 {
     m * 10f64.powf(ex)
 }
 
-fn make_taus(ts: &TimeSeries, divisions: f64) -> Vec<f64> {
+fn too_many_cells(cells: f64) -> Error {
+    Error::Analysis(format!(
+        "that would compute {cells:.0} cells; use a larger step (at most {MAX_CELLS})"
+    ))
+}
+
+/// The window centres. The count is checked before anything is allocated,
+/// so a tiny step gives an error instead of running out of memory.
+fn make_taus(ts: &TimeSeries, divisions: f64) -> Result<Vec<f64>> {
     let (first, last) = (ts.jd[0], ts.jd[ts.len() - 1]);
     let step = round_step((last - first) / divisions);
+    if !(step.is_finite() && step > 0.0) {
+        return Err(Error::Analysis(
+            "the time divisions are too fine for these observations".into(),
+        ));
+    }
     let lo = step * ((first / step + 0.5) as i64 as f64);
     let hi = step * ((last / step + 0.5) as i64 as f64);
-    let mut taus = Vec::new();
+    let count = ((hi - lo) / step).floor() + 1.0;
+    // Also refuses NaN.
+    if count.is_nan() || count > MAX_CELLS as f64 {
+        return Err(too_many_cells(count));
+    }
+    // One spare place for rounding; the cap also stops the loop if the step
+    // is too small to change a Julian Date.
+    let cap = count as usize + 1;
+    let mut taus = Vec::with_capacity(cap);
     let mut t = lo;
-    while t <= hi {
+    while t <= hi && taus.len() < cap {
         taus.push(t);
         t += step;
     }
-    taus
+    if taus.is_empty() {
+        return Err(Error::Analysis(
+            "the time divisions are too fine for these observations".into(),
+        ));
+    }
+    Ok(taus)
 }
 
-fn make_frequencies(range: Range) -> Vec<f64> {
-    match range {
-        Range::Frequency { min, max, step } => {
-            let n = ((max - min) / step) as usize + 1;
-            (0..n).map(|i| min + i as f64 * step).collect()
-        }
-        Range::Period { min, max, step } => {
-            let n = ((max - min) / step) as usize + 1;
-            (0..n).map(|i| 1.0 / (min + i as f64 * step)).collect()
-        }
+fn make_frequencies(range: Range) -> Result<Vec<f64>> {
+    let (min, max, step) = match range {
+        Range::Frequency { min, max, step } | Range::Period { min, max, step } => (min, max, step),
+    };
+    let count = ((max - min) / step).floor() + 1.0;
+    // Also refuses NaN.
+    if count.is_nan() || count > MAX_CELLS as f64 {
+        return Err(too_many_cells(count));
     }
+    let n = count as usize;
+    Ok(match range {
+        Range::Frequency { .. } => (0..n).map(|i| min + i as f64 * step).collect(),
+        Range::Period { .. } => (0..n).map(|i| 1.0 / (min + i as f64 * step)).collect(),
+    })
 }
 
 fn validate(params: &Params, ts: &TimeSeries) -> Result<()> {
@@ -284,13 +313,10 @@ pub fn transform(
     progress: &(dyn Fn(f64) -> bool + Sync),
 ) -> Result<Transform> {
     validate(&params, ts)?;
-    let taus = make_taus(ts, params.time_divisions);
-    let frequencies = make_frequencies(params.range);
+    let taus = make_taus(ts, params.time_divisions)?;
+    let frequencies = make_frequencies(params.range)?;
     if taus.len().saturating_mul(frequencies.len()) > MAX_CELLS {
-        return Err(Error::Analysis(format!(
-            "that would compute {} cells; use a larger step (at most {MAX_CELLS})",
-            taus.len() * frequencies.len()
-        )));
+        return Err(too_many_cells(taus.len() as f64 * frequencies.len() as f64));
     }
     let done = std::sync::atomic::AtomicUsize::new(0);
     let cancelled = std::sync::atomic::AtomicBool::new(false);
@@ -413,5 +439,20 @@ mod tests {
             mag: vec![1.0, 2.0],
         };
         assert!(transform(&few, params(), &|_| true).is_err());
+    }
+
+    #[test]
+    fn a_tiny_step_is_an_error_not_a_crash() {
+        let mut p = params();
+        // Ten billion periods: must be refused before any memory is used.
+        p.range = Range::Period {
+            min: 1.0,
+            max: 1000.0,
+            step: 1e-7,
+        };
+        assert!(transform(&changing(), p, &|_| true).is_err());
+        let mut p = params();
+        p.time_divisions = 1e15;
+        assert!(transform(&changing(), p, &|_| true).is_err());
     }
 }

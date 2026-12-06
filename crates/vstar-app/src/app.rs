@@ -242,6 +242,11 @@ impl VStarApp {
     /// The observations that analysis tools use: those in shown bands that
     /// are good measurements (not bad, not "fainter than", and not
     /// discrepant unless those are shown).
+    /// Show a problem on the status bar at the bottom of the window.
+    pub(crate) fn show_status_error(&mut self, message: impl Into<String>) {
+        self.status = Status::Error(message.into());
+    }
+
     pub(crate) fn analysis_observations(&self) -> Vec<&Observation> {
         let Some(ds) = &self.dataset else {
             return Vec::new();
