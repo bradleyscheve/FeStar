@@ -4,7 +4,7 @@ use egui::{Align, Layout, RichText};
 use serde::{Deserialize, Serialize};
 use vstar_core::ai::AiConfig;
 use vstar_core::analysis::TimeSeries;
-use vstar_core::sources::aavso;
+use vstar_core::sources::{aavso, gaia};
 use vstar_core::{Dataset, Observation, StarQuery, Validation, bands, time};
 
 use crate::external::{self, ExternalApps, Program};
@@ -30,6 +30,7 @@ pub enum SourceKind {
     BaaFile,
     OtherFile,
     Gaia,
+    GaiaDr4,
 }
 
 impl SourceKind {
@@ -39,6 +40,7 @@ impl SourceKind {
             SourceKind::BaaFile => "BAA VSS database (downloaded file)",
             SourceKind::OtherFile => "Other file (CSV, text)",
             SourceKind::Gaia => "Gaia DR3 epoch photometry",
+            SourceKind::GaiaDr4 => "Gaia DR4 epoch photometry",
         }
     }
 }
@@ -326,15 +328,21 @@ impl VStarApp {
                     source_label: source_label.into(),
                 }
             }
-            SourceKind::Gaia => {
+            kind @ (SourceKind::Gaia | SourceKind::GaiaDr4) => {
+                let release = if kind == SourceKind::GaiaDr4 {
+                    gaia::Release::Dr4
+                } else {
+                    gaia::Release::Dr3
+                };
                 let name = self.settings.star_name.trim().to_string();
                 if name.is_empty() {
-                    self.status = Status::Error(
-                        "Type a star name (e.g. SS Cyg) or a Gaia DR3 source id first.".into(),
-                    );
+                    self.status = Status::Error(format!(
+                        "Type a star name (e.g. SS Cyg) or a {} source id first.",
+                        release.label()
+                    ));
                     return;
                 }
-                Request::Gaia(name)
+                Request::Gaia(release, name)
             }
         };
         self.job = Some(Job::start(request, ctx.clone()));
@@ -712,7 +720,13 @@ impl VStarApp {
                 .width(ui.available_width())
                 .selected_text(self.settings.source.label())
                 .show_ui(ui, |ui| {
-                    for kind in [SourceKind::Aavso, SourceKind::Gaia, SourceKind::BaaFile, SourceKind::OtherFile] {
+                    for kind in [
+                        SourceKind::Aavso,
+                        SourceKind::Gaia,
+                        SourceKind::GaiaDr4,
+                        SourceKind::BaaFile,
+                        SourceKind::OtherFile,
+                    ] {
                         ui.selectable_value(&mut self.settings.source, kind, kind.label());
                     }
                 });
@@ -793,10 +807,11 @@ impl VStarApp {
                         self.start_load(ui.ctx());
                     }
                 }
-                SourceKind::Gaia => {
+                SourceKind::Gaia | SourceKind::GaiaDr4 => {
+                    let dr = if self.settings.source == SourceKind::GaiaDr4 { "DR4" } else { "DR3" };
                     let edit = ui.add(
                         egui::TextEdit::singleline(&mut self.settings.star_name)
-                            .hint_text("Star name or Gaia DR3 source id")
+                            .hint_text(format!("Star name or Gaia {dr} source id"))
                             .desired_width(f32::INFINITY),
                     );
                     let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
