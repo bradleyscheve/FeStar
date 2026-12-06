@@ -17,6 +17,7 @@ pub mod secrets;
 pub mod sources;
 pub mod spectra;
 pub mod time;
+pub mod update;
 pub mod vartypes;
 
 pub use error::{Error, Result};
