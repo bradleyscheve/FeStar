@@ -95,6 +95,8 @@ pub(crate) struct Settings {
     show_discrepant: bool,
     show_fainter_than: bool,
     theme: ThemeChoice,
+    /// Default or Console; `theme` picks its dark or light variant.
+    pub(crate) theme_style: theme::ThemeStyle,
     external: ExternalApps,
     finder: FinderSettings,
     recent_stars: Vec<String>,
@@ -120,6 +122,7 @@ impl Default for Settings {
             show_discrepant: false,
             show_fainter_than: true,
             theme: ThemeChoice::System,
+            theme_style: theme::ThemeStyle::Default,
             external: ExternalApps::default(),
             finder: FinderSettings::default(),
             recent_stars: Vec::new(),
@@ -197,11 +200,11 @@ pub struct VStarApp {
 
 impl VStarApp {
     pub fn new(cc: &eframe::CreationContext<'_>, open_file: Option<std::path::PathBuf>) -> Self {
-        theme::install(&cc.egui_ctx);
         let settings: Settings = cc
             .storage
             .and_then(|s| eframe::get_value(s, eframe::APP_KEY))
             .unwrap_or_default();
+        theme::install(&cc.egui_ctx, settings.theme_style);
         apply_theme(&cc.egui_ctx, settings.theme);
         let job = open_file.map(|path| {
             let request = Request::File {
@@ -715,7 +718,7 @@ impl VStarApp {
 
         theme::card(ui).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new("Load a star").strong());
+            theme::card_title(ui, "Load a star");
             egui::ComboBox::from_id_salt("source")
                 .width(ui.available_width())
                 .selected_text(self.settings.source.label())
@@ -825,8 +828,8 @@ impl VStarApp {
         });
 
         let Some(ds) = &self.dataset else { return };
-        ui.add_space(4.0);
-        theme::card(ui).show(ui, |ui| {
+        theme::card_gap(ui);
+        theme::card_active(ui).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 let look = vstar_core::vartypes::star_look(ds.star.var_type.as_deref());
@@ -956,12 +959,12 @@ impl VStarApp {
                 });
         });
 
-        ui.add_space(4.0);
+        theme::card_gap(ui);
         let mut band_changed = false;
         theme::card(ui).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Bands").strong());
+                theme::card_title(ui, "Bands");
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui.small_button("None").clicked() {
                         self.hidden_bands = ds.band_counts().into_iter().map(|(b, _)| b).collect();
@@ -1092,7 +1095,12 @@ impl VStarApp {
             },
         };
         let name = ds.star.name.clone();
-        let clicked = light_curve::show(ui, ds, &opts, self.spectra.marks());
+        let clicked = ui
+            .scope(|ui| {
+                theme::plot_style(ui);
+                light_curve::show(ui, ds, &opts, self.spectra.marks())
+            })
+            .inner;
         if matches!(mode, light_curve::Mode::Time) {
             self.spectra.ensure_rows(ui.ctx(), &name);
         }
@@ -1163,13 +1171,28 @@ impl eframe::App for VStarApp {
         self.show_history_dialogs(&ctx);
         self.show_phase_dialog(&ctx);
         self.show_search_dialog(&ctx);
+        let dark_now = ctx.global_style().visuals.dark_mode;
+        let mut look = (self.settings.theme_style, dark_now);
         self.prefs.show(
             &ctx,
             &mut self.settings.ai,
             &mut self.settings.external,
+            &mut look,
             &mut self.settings.finder,
             &self.secrets,
         );
+        if look != (self.settings.theme_style, dark_now) {
+            if look.0 != self.settings.theme_style {
+                self.settings.theme_style = look.0;
+                theme::install(&ctx, look.0);
+            }
+            self.settings.theme = if look.1 {
+                ThemeChoice::Dark
+            } else {
+                ThemeChoice::Light
+            };
+            apply_theme(&ctx, self.settings.theme);
+        }
 
         egui::Panel::top("menu").show(ui, |ui| self.top_bar(ui));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));

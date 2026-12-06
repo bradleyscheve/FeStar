@@ -1,5 +1,8 @@
-//! A calmer, more modern look than egui's defaults: roomier spacing,
-//! rounder corners and a neutral grey palette.
+//! FeStar's looks. "Default" is calmer than egui's own: roomier spacing,
+//! rounder corners and a neutral grey palette. "Console" is an operator-console
+//! look: monospace type, thin outlines and sharp corners. Both come in dark and light.
+
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use egui::{Color32, CornerRadius, Margin, RichText, Stroke, Theme, Vec2};
 
@@ -7,9 +10,66 @@ use egui::{Color32, CornerRadius, Margin, RichText, Stroke, Theme, Vec2};
 pub const MODEL: Color32 = Color32::from_rgb(0xff, 0xb0, 0x3a);
 pub const ACCENT: Color32 = Color32::from_rgb(0x9a, 0x9a, 0x9a);
 
-pub fn install(ctx: &egui::Context) {
+/// The look families a user can pick in Preferences. Each has a dark and a
+/// light variant; the menu-bar switch flips between them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum ThemeStyle {
+    /// The original FeStar look: proportional font, rounder widgets.
+    #[default]
+    Default,
+    /// An operator-console look: near-black (or near-white) panels, a
+    /// monospace font, thin 1px outlines and sharp corners.
+    Console,
+}
+
+static CONSOLE: AtomicBool = AtomicBool::new(false);
+
+/// Whether the Console theme is in use (for the few widgets drawn by hand).
+pub fn is_console() -> bool {
+    CONSOLE.load(Ordering::Relaxed)
+}
+
+/// Install the fonts and widget styles of `style`, for both dark and light.
+pub fn install(ctx: &egui::Context, style: ThemeStyle) {
+    CONSOLE.store(style == ThemeStyle::Console, Ordering::Relaxed);
+    install_fonts(ctx, style);
+    match style {
+        ThemeStyle::Default => install_default(ctx),
+        ThemeStyle::Console => install_console(ctx),
+    }
+}
+
+fn install_fonts(ctx: &egui::Context, style: ThemeStyle) {
+    let mut fonts = egui::FontDefinitions::default();
+    if style == ThemeStyle::Console {
+        fonts.font_data.insert(
+            "jetbrains_mono".into(),
+            std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+                "../assets/fonts/JetBrainsMono-Regular.ttf"
+            ))),
+        );
+        for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+            fonts
+                .families
+                .entry(family)
+                .or_default()
+                .insert(0, "jetbrains_mono".into());
+        }
+    }
+    ctx.set_fonts(fonts);
+}
+
+fn install_default(ctx: &egui::Context) {
     for theme in [Theme::Dark, Theme::Light] {
         ctx.style_mut_of(theme, |style| {
+            *style = egui::Style {
+                visuals: if theme == Theme::Dark {
+                    egui::Visuals::dark()
+                } else {
+                    egui::Visuals::light()
+                },
+                ..Default::default()
+            };
             style.spacing.item_spacing = Vec2::new(8.0, 6.0);
             style.spacing.button_padding = Vec2::new(10.0, 5.0);
             style.spacing.interact_size.y = 26.0;
@@ -52,6 +112,213 @@ pub fn install(ctx: &egui::Context) {
     }
 }
 
+/// Greys of one Console variant, from the background up to the brightest text.
+struct ConsolePalette {
+    panel: Color32,
+    window: Color32,
+    extreme: Color32,
+    faint: Color32,
+    button: Color32,
+    button_hover: Color32,
+    line: Color32,
+    line_hi: Color32,
+    text: Color32,
+    text_strong: Color32,
+    text_weak: Color32,
+}
+
+const CONSOLE_DARK: ConsolePalette = ConsolePalette {
+    panel: Color32::from_gray(0x0b),
+    window: Color32::from_gray(0x10),
+    extreme: Color32::from_gray(0x08),
+    faint: Color32::from_gray(0x16),
+    button: Color32::from_gray(0x12),
+    button_hover: Color32::from_gray(0x1c),
+    line: Color32::from_gray(0x3a),
+    line_hi: Color32::from_gray(0xcf),
+    text: Color32::from_gray(0xd6),
+    text_strong: Color32::from_gray(0xf4),
+    text_weak: Color32::from_gray(0x8a),
+};
+
+const CONSOLE_LIGHT: ConsolePalette = ConsolePalette {
+    panel: Color32::from_gray(0xf2),
+    window: Color32::from_gray(0xf8),
+    extreme: Color32::from_gray(0xfc),
+    faint: Color32::from_gray(0xe8),
+    button: Color32::from_gray(0xf6),
+    button_hover: Color32::from_gray(0xe6),
+    line: Color32::from_gray(0xb8),
+    line_hi: Color32::from_gray(0x2a),
+    text: Color32::from_gray(0x2a),
+    text_strong: Color32::from_gray(0x0a),
+    text_weak: Color32::from_gray(0x70),
+};
+
+fn install_console(ctx: &egui::Context) {
+    use egui::{FontFamily, FontId, TextStyle};
+    for theme in [Theme::Dark, Theme::Light] {
+        let p = if theme == Theme::Dark {
+            &CONSOLE_DARK
+        } else {
+            &CONSOLE_LIGHT
+        };
+        ctx.style_mut_of(theme, |style| {
+            *style = egui::Style {
+                visuals: if theme == Theme::Dark {
+                    egui::Visuals::dark()
+                } else {
+                    egui::Visuals::light()
+                },
+                ..Default::default()
+            };
+            style.text_styles = [
+                (
+                    TextStyle::Small,
+                    FontId::new(10.0, FontFamily::Proportional),
+                ),
+                (TextStyle::Body, FontId::new(12.0, FontFamily::Proportional)),
+                (
+                    TextStyle::Button,
+                    FontId::new(12.0, FontFamily::Proportional),
+                ),
+                (
+                    TextStyle::Heading,
+                    FontId::new(17.0, FontFamily::Proportional),
+                ),
+                (
+                    TextStyle::Monospace,
+                    FontId::new(12.0, FontFamily::Monospace),
+                ),
+            ]
+            .into();
+            style.spacing.item_spacing = Vec2::new(6.0, 4.0);
+            style.spacing.button_padding = Vec2::new(8.0, 3.0);
+            style.spacing.interact_size.y = 22.0;
+            style.spacing.window_margin = Margin::same(10);
+            style.spacing.menu_margin = Margin::same(4);
+
+            let v = &mut style.visuals;
+            let radius = CornerRadius::same(3);
+            v.window_corner_radius = radius;
+            v.menu_corner_radius = radius;
+            v.window_fill = p.window;
+            v.panel_fill = p.panel;
+            v.extreme_bg_color = p.extreme;
+            v.code_bg_color = p.faint;
+            v.faint_bg_color = p.faint;
+            v.window_stroke = Stroke::new(1.0, p.line);
+            v.window_shadow = egui::Shadow::NONE;
+            v.popup_shadow = egui::Shadow::NONE;
+            v.override_text_color = None;
+            v.weak_text_color = Some(p.text_weak);
+            v.hyperlink_color = p.text_strong;
+            v.selection.bg_fill = p.line_hi.gamma_multiply(0.25);
+            v.selection.stroke = Stroke::new(1.0, p.line_hi);
+
+            let w = &mut v.widgets;
+            w.noninteractive.bg_fill = p.window;
+            w.noninteractive.weak_bg_fill = p.window;
+            w.noninteractive.bg_stroke = Stroke::new(1.0, p.line);
+            w.noninteractive.fg_stroke = Stroke::new(1.0, p.text);
+            w.inactive.bg_fill = p.button;
+            w.inactive.weak_bg_fill = p.button;
+            w.inactive.bg_stroke = Stroke::new(1.0, p.line);
+            w.inactive.fg_stroke = Stroke::new(1.0, p.text);
+            w.hovered.bg_fill = p.button_hover;
+            w.hovered.weak_bg_fill = p.button_hover;
+            w.hovered.bg_stroke = Stroke::new(1.0, p.line_hi);
+            w.hovered.fg_stroke = Stroke::new(1.0, p.text_strong);
+            w.hovered.expansion = 0.0;
+            w.active.bg_fill = p.button_hover;
+            w.active.weak_bg_fill = p.button_hover;
+            w.active.bg_stroke = Stroke::new(1.0, p.line_hi);
+            w.active.fg_stroke = Stroke::new(1.0, p.text_strong);
+            w.active.expansion = 0.0;
+            w.open = w.active;
+            for w in [
+                &mut w.noninteractive,
+                &mut w.inactive,
+                &mut w.hovered,
+                &mut w.active,
+                &mut w.open,
+            ] {
+                w.corner_radius = radius;
+            }
+        });
+    }
+}
+
+/// Console: dimmer plot grid lines and axis labels (egui_plot draws its grid
+/// in the text colour). Call inside a `ui.scope` that holds only the plot.
+pub fn plot_style(ui: &mut egui::Ui) {
+    if is_console() {
+        let grid = if ui.visuals().dark_mode {
+            Color32::from_gray(0x66)
+        } else {
+            Color32::from_gray(0x9c)
+        };
+        ui.visuals_mut().override_text_color = Some(grid);
+    }
+}
+
+/// The heading of a side-panel card. Console: small, spaced capitals.
+pub fn card_title(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    if is_console() {
+        let mut job = egui::text::LayoutJob::default();
+        job.append(
+            &text.to_uppercase(),
+            0.0,
+            egui::TextFormat {
+                font_id: egui::FontId::proportional(10.5),
+                color: ui.visuals().weak_text_color(),
+                extra_letter_spacing: 1.5,
+                ..Default::default()
+            },
+        );
+        ui.label(job)
+    } else {
+        ui.label(RichText::new(text).strong())
+    }
+}
+
+/// The space between two side-panel cards. Console: a short dashed line,
+/// like a connector in a signal-flow diagram.
+pub fn card_gap(ui: &mut egui::Ui) {
+    if !is_console() {
+        ui.add_space(4.0);
+        return;
+    }
+    let spacing = ui.spacing().item_spacing.y;
+    let (rect, _) = ui.allocate_exact_size(
+        Vec2::new(ui.available_width(), 14.0 - 2.0 * spacing),
+        egui::Sense::hover(),
+    );
+    let x = rect.left() + 18.0;
+    ui.painter().add(egui::Shape::dashed_line(
+        &[
+            egui::pos2(x, rect.top() - spacing),
+            egui::pos2(x, rect.bottom() + spacing),
+        ],
+        Stroke::new(1.0, ui.visuals().weak_text_color()),
+        3.0,
+        3.0,
+    ));
+}
+
+/// The frame of the card that is in use: brighter outline under Console.
+pub fn card_active(ui: &egui::Ui) -> egui::Frame {
+    let frame = card(ui);
+    if is_console() {
+        frame.stroke(Stroke::new(
+            1.0,
+            ui.visuals().widgets.hovered.bg_stroke.color,
+        ))
+    } else {
+        frame
+    }
+}
+
 /// A rounded "card" frame for grouping controls in the side panel.
 pub fn card(ui: &egui::Ui) -> egui::Frame {
     egui::Frame::new()
@@ -69,6 +336,16 @@ pub fn band_color(ui: &egui::Ui, band: &str) -> Color32 {
     };
     let c = Color32::from_rgb(r, g, b);
     let luma = 0.299 * r as f32 + 0.587 * g as f32 + 0.114 * b as f32;
+    if is_console() && !ui.visuals().dark_mode {
+        // Console Light: deeper colours, so bright greens and yellows read
+        // on the near-white plot.
+        let c = if luma > 120.0 {
+            c.lerp_to_gamma(Color32::BLACK, 0.3)
+        } else {
+            c
+        };
+        return c;
+    }
     if ui.visuals().dark_mode && luma < 90.0 {
         c.lerp_to_gamma(Color32::WHITE, 0.45)
     } else if !ui.visuals().dark_mode && luma > 200.0 {
