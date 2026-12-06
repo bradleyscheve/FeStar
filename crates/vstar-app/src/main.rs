@@ -4,6 +4,7 @@
 mod app;
 mod app_icon;
 mod external;
+mod finder_ui;
 mod light_curve;
 mod loader;
 mod observers_ui;
@@ -16,7 +17,6 @@ mod task;
 mod theme;
 mod tools_ui;
 mod updater;
-mod vsp_ui;
 
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
