@@ -8,6 +8,7 @@ use vstar_core::sources::aavso;
 use vstar_core::{Dataset, Observation, StarQuery, Validation, bands, time};
 
 use crate::external::{self, ExternalApps, Program};
+use crate::finder_ui::{FinderSettings, FinderState, FinderTarget};
 use crate::loader::{Job, Request};
 use crate::observers_ui::{self, ObserversState};
 use crate::phase_ui::PhaseState;
@@ -16,7 +17,6 @@ use crate::search_ui::{SearchMode, SearchState};
 use crate::spectra_ui::SpectraState;
 use crate::task::Task;
 use crate::tools_ui::{Tool, ToolsState};
-use crate::vsp_ui::VspState;
 use crate::{light_curve, theme};
 
 const BAA_DATABASE_URL: &str = "https://britastro.org/vssdb/data.php";
@@ -94,6 +94,7 @@ pub(crate) struct Settings {
     show_fainter_than: bool,
     theme: ThemeChoice,
     external: ExternalApps,
+    finder: FinderSettings,
     recent_stars: Vec<String>,
     /// Bands the user has left checked; applied to every star loaded.
     shown_bands: Vec<String>,
@@ -118,6 +119,7 @@ impl Default for Settings {
             show_fainter_than: true,
             theme: ThemeChoice::System,
             external: ExternalApps::default(),
+            finder: FinderSettings::default(),
             recent_stars: Vec::new(),
             shown_bands: vec!["V".into()],
         }
@@ -182,7 +184,7 @@ pub struct VStarApp {
     pub(crate) phase: PhaseState,
     pub(crate) search: SearchState,
     pub(crate) prefs: PrefsState,
-    vsp: VspState,
+    finder: FinderState,
     observers: ObserversState,
     external_task: Option<Task<String>>,
     pub(crate) tools: ToolsState,
@@ -206,6 +208,7 @@ impl VStarApp {
             Job::start(request, cc.egui_ctx.clone())
         });
         let mut settings = settings;
+        settings.finder.fill_defaults();
         [
             settings.min_jd,
             settings.max_jd,
@@ -226,7 +229,7 @@ impl VStarApp {
             phase: PhaseState::default(),
             search: SearchState::default(),
             prefs: PrefsState::default(),
-            vsp: VspState::default(),
+            finder: FinderState::default(),
             observers: ObserversState::default(),
             external_task: None,
             tools: ToolsState::default(),
@@ -895,8 +898,15 @@ impl VStarApp {
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         theme::icon(ui, theme::Icon::StarChart);
-                        if ui.button("VSP").clicked() {
-                            self.vsp.open(ui.ctx(), &ds.star.name);
+                        if ui.button("Finder chart").clicked() {
+                            let target = FinderTarget {
+                                name: ds.star.name.clone(),
+                                ra_deg: ds.star.ra_deg,
+                                dec_deg: ds.star.dec_deg,
+                                typical_mag: typical_magnitude(ds),
+                            };
+                            self.finder
+                                .open(ui.ctx(), target, &self.settings.finder);
                         }
                     });
                     Self::external_button(
@@ -1130,7 +1140,7 @@ impl eframe::App for VStarApp {
         self.poll_spectra();
         let ctx = ui.ctx().clone();
         self.poll_tools(&ctx);
-        self.vsp.show(&ctx);
+        self.finder.show(&ctx);
         self.observers
             .show(&ctx, self.dataset.as_ref(), &mut self.hidden_observers);
         self.show_tool_dialog(&ctx);
@@ -1141,6 +1151,7 @@ impl eframe::App for VStarApp {
             &ctx,
             &mut self.settings.ai,
             &mut self.settings.external,
+            &mut self.settings.finder,
             &self.secrets,
         );
 
@@ -1203,6 +1214,29 @@ impl eframe::App for VStarApp {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         eframe::set_value(storage, eframe::APP_KEY, &self.settings);
     }
+}
+
+/// A typical magnitude of the star: the middle of its V observations, or of
+/// its most observed band when it has none in V. Used to choose comparison
+/// stars of about the same brightness.
+fn typical_magnitude(ds: &vstar_core::Dataset) -> f64 {
+    let bands = ds.band_counts();
+    let band = if bands.iter().any(|(b, _)| b == "V") {
+        Some("V".to_string())
+    } else {
+        bands.first().map(|(b, _)| b.clone())
+    };
+    let mut mags: Vec<f64> = ds
+        .observations
+        .iter()
+        .filter(|o| Some(&o.band) == band.as_ref() && !o.fainter_than)
+        .map(|o| o.mag)
+        .collect();
+    if mags.is_empty() {
+        return 12.0;
+    }
+    mags.sort_by(f64::total_cmp);
+    mags[mags.len() / 2]
 }
 
 fn apply_theme(ctx: &egui::Context, choice: ThemeChoice) {
