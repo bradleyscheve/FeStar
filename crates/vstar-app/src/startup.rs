@@ -171,7 +171,11 @@ fn install_panic_hook() {
         }
         log(&format!("panic: {message}"));
         default_hook(info);
-        if CONFIRMED.load(Ordering::SeqCst) {
+        // Only a panic on the main (window) thread closes FeStar. A panic in a
+        // background job (a period search, a download) ends just that job,
+        // which then reports an error, so it gets no "has to close" box.
+        let on_main_thread = std::thread::current().name() == Some("main");
+        if CONFIRMED.load(Ordering::SeqCst) && on_main_thread {
             show_error(
                 "FeStar has crashed",
                 &format!(

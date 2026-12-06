@@ -80,7 +80,7 @@ impl<T> Task<T> {
             Ok(r) => Some(r),
             Err(mpsc::TryRecvError::Empty) => None,
             Err(mpsc::TryRecvError::Disconnected) => Some(Err(vstar_core::Error::Network(
-                "the background task stopped unexpectedly".into(),
+                "the background task stopped unexpectedly (details are in crash.log)".into(),
             ))),
         }
     }

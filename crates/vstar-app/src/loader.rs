@@ -84,7 +84,7 @@ impl Job {
             Ok(r) => Some(r),
             Err(mpsc::TryRecvError::Empty) => None,
             Err(mpsc::TryRecvError::Disconnected) => Some(Err(vstar_core::Error::Network(
-                "the loader stopped unexpectedly".into(),
+                "the loader stopped unexpectedly (details are in crash.log)".into(),
             ))),
         }
     }
