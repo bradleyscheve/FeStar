@@ -10,6 +10,7 @@ pub mod ai;
 pub mod analysis;
 pub mod bands;
 pub mod error;
+pub mod finder;
 pub mod http;
 pub mod model;
 pub mod planetarium;
