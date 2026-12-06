@@ -317,7 +317,8 @@ impl Columns {
 
         let jd = get(self.jd)
             .and_then(|s| s.parse::<f64>().ok())
-            .or_else(|| get(self.ut_date).and_then(parse_date_or_jd))?;
+            .or_else(|| get(self.ut_date).and_then(parse_date_or_jd))
+            .filter(|jd| jd.is_finite())?;
         let (mag, ft_prefix, uncertain) = parse_magnitude(rec.get(self.mag)?)?;
 
         let mut ob = Observation::new(

@@ -17,6 +17,7 @@ use crate::search_ui::{SearchMode, SearchState};
 use crate::spectra_ui::SpectraState;
 use crate::task::Task;
 use crate::tools_ui::{Tool, ToolsState};
+use crate::updater::UpdateState;
 use crate::{light_curve, theme};
 
 const BAA_DATABASE_URL: &str = "https://britastro.org/vssdb/data.php";
@@ -57,6 +58,7 @@ pub enum Tab {
     Spectra,
     /// Several spectra drawn together.
     SpectraComparison,
+    LineMeasurements,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -189,6 +191,7 @@ pub struct VStarApp {
     external_task: Option<Task<String>>,
     pub(crate) tools: ToolsState,
     pub(crate) spectra: SpectraState,
+    updater: UpdateState,
     secrets: Secrets,
 }
 
@@ -234,6 +237,7 @@ impl VStarApp {
             external_task: None,
             tools: ToolsState::default(),
             spectra: SpectraState::default(),
+            updater: UpdateState::default(),
             secrets: Secrets::new(),
         }
     }
@@ -241,6 +245,11 @@ impl VStarApp {
     /// The observations that analysis tools use: those in shown bands that
     /// are good measurements (not bad, not "fainter than", and not
     /// discrepant unless those are shown).
+    /// Show a problem on the status bar at the bottom of the window.
+    pub(crate) fn show_status_error(&mut self, message: impl Into<String>) {
+        self.status = Status::Error(message.into());
+    }
+
     pub(crate) fn analysis_observations(&self) -> Vec<&Observation> {
         let Some(ds) = &self.dataset else {
             return Vec::new();
@@ -1054,6 +1063,7 @@ impl VStarApp {
             }
             if self.spectra.compare.is_some() {
                 ui.selectable_value(&mut self.tab, Tab::SpectraComparison, "Spectra Comparison");
+                ui.selectable_value(&mut self.tab, Tab::LineMeasurements, "Line Measurements");
             }
             if let (Tab::PhasePlot, Some((period, epoch))) = (self.tab, self.phase.active) {
                 ui.separator();
@@ -1093,6 +1103,10 @@ impl VStarApp {
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
+            // The update button sits at the far left, whatever else is shown.
+            if self.updater.show(ui) {
+                ui.separator();
+            }
             if let Some(job) = &self.job {
                 ui.spinner();
                 let n = job.loaded();
@@ -1133,12 +1147,14 @@ impl VStarApp {
 
 impl eframe::App for VStarApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        crate::startup::frame_drawn();
         self.finish_load();
         self.poll_search();
         self.poll_phase_ai();
         self.poll_external();
         self.poll_spectra();
         let ctx = ui.ctx().clone();
+        self.updater.poll(&ctx);
         self.poll_tools(&ctx);
         self.finder.show(&ctx);
         self.observers
@@ -1207,6 +1223,7 @@ impl eframe::App for VStarApp {
                 Tab::Model => self.show_model_tab(ui),
                 Tab::Spectra => self.show_spectra_tab(ui),
                 Tab::SpectraComparison => self.show_comparison_tab(ui),
+                Tab::LineMeasurements => self.show_line_tab(ui),
             }
         });
     }

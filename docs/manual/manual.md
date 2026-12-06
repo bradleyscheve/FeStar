@@ -60,7 +60,7 @@ All the examples use the star RR Lyr. RR Lyr is a pulsating star. Its period is 
 
 You do not need to install anything.
 
-If the window stays blank on an older computer, set the variable `VSTAR_OPENGL` to `1`. Then start FeStar again.
+If your graphics driver has problems with DirectX 12 or Vulkan, FeStar switches to OpenGL by itself. It keeps using OpenGL for five minutes, then tries DirectX 12 or Vulkan again at the next start. If the window stays blank on an older computer, set the variable `VSTAR_OPENGL` to `1`. Then start FeStar again.
 
 You can also open a file at start. Use this command: `festar path\to\observations.csv`.
 
@@ -718,6 +718,8 @@ Use the **Dark mode** switch at the upper right. FeStar keeps your choice.
 | Problem | What to do |
 |---|---|
 | The window is blank. | Set `VSTAR_OPENGL=1` and start FeStar again. |
+| FeStar says it could not start. | Update your graphics driver. Send the files `startup.log` and `crash.log` with your bug report. On Windows they are in `%APPDATA%\VStar-RS\data`. |
+| FeStar uses OpenGL, but your graphics driver now works. | Close FeStar and start it again after five minutes. FeStar then tries DirectX 12 again. |
 | The star does not load. | Check the name. Try the name that VSX uses. Check your internet connection. |
 | The period search finds no clear peak. | Show more bands or more observers. Change the period range. Check the data for bad points. |
 | AoV does not find the period. | Make the range include the period you expect. The default range starts at about 1.7 days. |

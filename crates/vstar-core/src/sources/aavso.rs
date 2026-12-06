@@ -178,7 +178,11 @@ pub fn parse_aid_csv(data: &str) -> Result<Vec<Observation>> {
     for rec in rdr.records() {
         let rec = rec?;
         let get = |i: Option<usize>| i.and_then(|i| rec.get(i)).filter(|s| !s.is_empty());
-        let Some(jd) = rec.get(jd_i).and_then(|s| s.parse::<f64>().ok()) else {
+        let Some(jd) = rec
+            .get(jd_i)
+            .and_then(|s| s.parse::<f64>().ok())
+            .filter(|jd| jd.is_finite())
+        else {
             continue;
         };
         let Some((mag, ft_prefix, uncertain)) = rec.get(mag_i).and_then(parse_magnitude) else {

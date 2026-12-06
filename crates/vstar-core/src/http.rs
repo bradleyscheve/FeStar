@@ -78,9 +78,16 @@ pub struct ReqwestClient {
 
 impl ReqwestClient {
     pub fn new() -> Result<Self> {
+        Self::with_timeout(Duration::from_secs(120))
+    }
+
+    /// A client that allows each request `timeout` from start to finish,
+    /// for large downloads such as a new version of FeStar.
+    pub fn with_timeout(timeout: Duration) -> Result<Self> {
         let inner = reqwest::blocking::Client::builder()
             .user_agent(concat!("FeStar/", env!("CARGO_PKG_VERSION")))
-            .timeout(Duration::from_secs(120))
+            .connect_timeout(Duration::from_secs(30))
+            .timeout(timeout)
             // Some sites (AVSpec) tie a form to a cookie set when it is shown.
             .cookie_store(true)
             .build()

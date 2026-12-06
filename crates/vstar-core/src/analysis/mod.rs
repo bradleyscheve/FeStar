@@ -7,6 +7,7 @@ pub mod aov;
 pub mod binning;
 pub mod dcdft;
 pub mod dft;
+pub mod line_width;
 pub mod models;
 pub mod phase;
 pub mod stats;

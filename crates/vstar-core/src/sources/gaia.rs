@@ -130,11 +130,13 @@ pub fn pick_source(csv_text: &str) -> Result<u64> {
 pub fn parse_epoch_photometry(csv_text: &str) -> Result<Vec<Observation>> {
     // Skip comment lines and anything before the header row.
     let start = csv_text
-        .lines()
+        // split_inclusive keeps each line's own "\n" or "\r\n", so the
+        // offsets stay right whatever line endings the archive sends.
+        .split_inclusive('\n')
         .scan(0usize, |pos, line| {
             let at = *pos;
-            *pos += line.len() + 1;
-            Some((at, line))
+            *pos += line.len();
+            Some((at, line.trim_end_matches(['\r', '\n'])))
         })
         .find(|(_, l)| {
             let l = l.to_ascii_lowercase();
@@ -294,6 +296,15 @@ mod tests {
         assert!((obs[0].jd - (1000.5 + TIME_OFFSET)).abs() < 1e-9);
         assert!((obs[0].error - 0.010857).abs() < 1e-5);
         assert_eq!(obs[1].band, "GBP");
+    }
+
+    #[test]
+    fn finds_the_header_after_comments_with_windows_line_endings() {
+        let text = "# Gaia DR3 epoch photometry\r\n# one\r\n# two\r\n# three\r\n# four\r\n\
+                    source_id,band,time,mag\r\n1,G,1000.5,12.0\r\n";
+        let obs = parse_epoch_photometry(text).unwrap();
+        assert_eq!(obs.len(), 1);
+        assert_eq!(obs[0].band, "GG");
     }
 
     #[test]
