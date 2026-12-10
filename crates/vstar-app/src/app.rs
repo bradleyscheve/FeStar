@@ -38,7 +38,7 @@ impl SourceKind {
             SourceKind::Aavso => "AAVSO International Database",
             SourceKind::BaaFile => "BAA VSS database (downloaded file)",
             SourceKind::OtherFile => "Other file (CSV, text)",
-            SourceKind::Gaia => "Gaia DR3 epoch photometry",
+            SourceKind::Gaia => "Gaia DR4 epoch photometry",
         }
     }
 }
@@ -341,7 +341,7 @@ impl VStarApp {
                 let name = self.settings.star_name.trim().to_string();
                 if name.is_empty() {
                     self.status = Status::Error(
-                        "Type a star name (e.g. SS Cyg) or a Gaia DR3 source id first.".into(),
+                        "Type a star name (e.g. SS Cyg) or a Gaia DR4 source id first.".into(),
                     );
                     return;
                 }
@@ -807,14 +807,14 @@ impl VStarApp {
                 SourceKind::Gaia => {
                     let edit = ui.add(
                         egui::TextEdit::singleline(&mut self.settings.star_name)
-                            .hint_text("Star name or Gaia DR3 source id")
+                            .hint_text("Star name or Gaia DR4 source id")
                             .desired_width(f32::INFINITY),
                     );
                     let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     ui.label(
                         RichText::new(
-                            "Finds the star by its VSX position, then loads Gaia's own G, BP and RP \
-                             measurements. Only stars Gaia flagged as variable have them.",
+                            "Finds the star by its VSX position, then loads Gaia DR4's own G, BP and RP \
+                             measurements.",
                         )
                         .weak(),
                     );

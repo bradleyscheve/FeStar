@@ -70,6 +70,28 @@ pub trait HttpClient: Send + Sync {
     }
 }
 
+/// A network failure, with its cause. reqwest's own message ("error sending
+/// request for url ...") leaves out why it failed, so the chain of causes
+/// is added, and a time-out gets a plain explanation.
+fn network_error(e: reqwest::Error) -> Error {
+    let mut text = e.to_string();
+    let mut cause = std::error::Error::source(&e);
+    while let Some(c) = cause {
+        let c_text = c.to_string();
+        if !text.contains(&c_text) {
+            text.push_str(": ");
+            text.push_str(&c_text);
+        }
+        cause = c.source();
+    }
+    if e.is_timeout() {
+        text.push_str(" (the server took too long to answer; it may be busy, try again later)");
+    } else if e.is_connect() {
+        text.push_str(" (couldn't connect to the server; check the internet connection, or the server may be down)");
+    }
+    Error::Network(text)
+}
+
 /// The real client, backed by `reqwest`. It uses the operating system's TLS
 /// and certificate store (SChannel on Windows) and its proxy settings.
 pub struct ReqwestClient {
@@ -91,25 +113,21 @@ impl ReqwestClient {
             // Some sites (AVSpec) tie a form to a cookie set when it is shown.
             .cookie_store(true)
             .build()
-            .map_err(|e| Error::Network(e.to_string()))?;
+            .map_err(network_error)?;
         Ok(Self { inner })
     }
 }
 
 impl HttpClient for ReqwestClient {
     fn get_text(&self, url: &str) -> Result<String> {
-        let resp = self
-            .inner
-            .get(url)
-            .send()
-            .map_err(|e| Error::Network(e.to_string()))?;
+        let resp = self.inner.get(url).send().map_err(network_error)?;
         let status = resp.status();
         if !status.is_success() {
             return Err(Error::Network(format!(
                 "server answered {status} for {url}"
             )));
         }
-        resp.text().map_err(|e| Error::Network(e.to_string()))
+        resp.text().map_err(network_error)
     }
 
     fn get_text_with_headers(&self, url: &str, headers: &[(&str, &str)]) -> Result<String> {
@@ -117,9 +135,9 @@ impl HttpClient for ReqwestClient {
         for (name, value) in headers {
             req = req.header(*name, *value);
         }
-        let resp = req.send().map_err(|e| Error::Network(e.to_string()))?;
+        let resp = req.send().map_err(network_error)?;
         let status = resp.status();
-        let text = resp.text().map_err(|e| Error::Network(e.to_string()))?;
+        let text = resp.text().map_err(network_error)?;
         if !status.is_success() {
             let detail: String = text.chars().take(400).collect();
             return Err(Error::Network(format!(
@@ -130,20 +148,14 @@ impl HttpClient for ReqwestClient {
     }
 
     fn get_bytes(&self, url: &str) -> Result<Vec<u8>> {
-        let resp = self
-            .inner
-            .get(url)
-            .send()
-            .map_err(|e| Error::Network(e.to_string()))?;
+        let resp = self.inner.get(url).send().map_err(network_error)?;
         let status = resp.status();
         if !status.is_success() {
             return Err(Error::Network(format!(
                 "server answered {status} for {url}"
             )));
         }
-        resp.bytes()
-            .map(|b| b.to_vec())
-            .map_err(|e| Error::Network(e.to_string()))
+        resp.bytes().map(|b| b.to_vec()).map_err(network_error)
     }
 
     fn get_bytes_with_headers(&self, url: &str, headers: &[(&str, &str)]) -> Result<Vec<u8>> {
@@ -151,16 +163,14 @@ impl HttpClient for ReqwestClient {
         for (name, value) in headers {
             req = req.header(*name, *value);
         }
-        let resp = req.send().map_err(|e| Error::Network(e.to_string()))?;
+        let resp = req.send().map_err(network_error)?;
         let status = resp.status();
         if !status.is_success() {
             return Err(Error::Network(format!(
                 "server answered {status} for {url}"
             )));
         }
-        resp.bytes()
-            .map(|b| b.to_vec())
-            .map_err(|e| Error::Network(e.to_string()))
+        resp.bytes().map(|b| b.to_vec()).map_err(network_error)
     }
 
     fn post_json(&self, url: &str, headers: &[(&str, &str)], body: &str) -> Result<String> {
@@ -172,9 +182,9 @@ impl HttpClient for ReqwestClient {
         for (name, value) in headers {
             req = req.header(*name, *value);
         }
-        let resp = req.send().map_err(|e| Error::Network(e.to_string()))?;
+        let resp = req.send().map_err(network_error)?;
         let status = resp.status();
-        let text = resp.text().map_err(|e| Error::Network(e.to_string()))?;
+        let text = resp.text().map_err(network_error)?;
         if !status.is_success() {
             let detail: String = text.chars().take(400).collect();
             return Err(Error::Network(format!(
@@ -194,16 +204,14 @@ impl HttpClient for ReqwestClient {
         for (name, value) in headers {
             req = req.header(*name, *value);
         }
-        let resp = req.send().map_err(|e| Error::Network(e.to_string()))?;
+        let resp = req.send().map_err(network_error)?;
         let status = resp.status();
         if !status.is_success() {
             return Err(Error::Network(format!(
                 "server answered {status} for {url}"
             )));
         }
-        resp.bytes()
-            .map(|b| b.to_vec())
-            .map_err(|e| Error::Network(e.to_string()))
+        resp.bytes().map(|b| b.to_vec()).map_err(network_error)
     }
 
     fn post_form_with_headers(
@@ -216,9 +224,9 @@ impl HttpClient for ReqwestClient {
         for (name, value) in headers {
             req = req.header(*name, *value);
         }
-        let resp = req.send().map_err(|e| Error::Network(e.to_string()))?;
+        let resp = req.send().map_err(network_error)?;
         let status = resp.status();
-        let text = resp.text().map_err(|e| Error::Network(e.to_string()))?;
+        let text = resp.text().map_err(network_error)?;
         if !status.is_success() {
             let detail: String = text.chars().take(400).collect();
             return Err(Error::Network(format!(
@@ -226,5 +234,25 @@ impl HttpClient for ReqwestClient {
             )));
         }
         Ok(text)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn network_errors_say_why() {
+        // Nothing listens on port 1, so the connection is refused.
+        let err = ReqwestClient::new()
+            .unwrap()
+            .get_text("http://127.0.0.1:1/")
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("couldn't connect"), "{err}");
+        assert!(
+            err.len() > "error sending request for url (http://127.0.0.1:1/)".len() + 20,
+            "{err}"
+        );
     }
 }
