@@ -53,7 +53,10 @@ impl Job {
                     aavso::load(&http, &query, &progress)
                 }),
                 Request::Gaia(name) => {
-                    ReqwestClient::new().and_then(|http| gaia::load(&http, &name))
+                    // The Gaia archive can be slow to prepare a star's epoch
+                    // photometry: allow five minutes rather than two.
+                    ReqwestClient::with_timeout(std::time::Duration::from_secs(5 * 60))
+                        .and_then(|http| gaia::load(&http, &name))
                 }
                 Request::File { path, source_label } => csv_import::load_file(&path, &source_label),
             };

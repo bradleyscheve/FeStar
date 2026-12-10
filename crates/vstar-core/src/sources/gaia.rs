@@ -227,7 +227,12 @@ pub fn load(http: &dyn HttpClient, name_or_id: &str) -> Result<Dataset> {
             (pick_source(&found)?, star)
         }
     };
-    let csv_text = http.get_text(&epoch_photometry_url(source_id))?;
+    // The data server sometimes drops a request when it is busy: try once more.
+    let url = epoch_photometry_url(source_id);
+    let csv_text = match http.get_text(&url) {
+        Err(Error::Network(_)) => http.get_text(&url)?,
+        other => other?,
+    };
     let observations = parse_epoch_photometry(&csv_text)?;
     if star.name.is_empty() {
         star.name = format!("Gaia DR3 {source_id}");
@@ -296,6 +301,33 @@ mod tests {
         assert!((obs[0].jd - (1000.5 + TIME_OFFSET)).abs() < 1e-9);
         assert!((obs[0].error - 0.010857).abs() < 1e-5);
         assert_eq!(obs[1].band, "GBP");
+    }
+
+    /// Drops the first request for epoch photometry, like a busy server.
+    struct FlakyArchive {
+        calls: std::sync::Mutex<u32>,
+    }
+
+    impl HttpClient for FlakyArchive {
+        fn get_text(&self, _url: &str) -> Result<String> {
+            let mut n = self.calls.lock().unwrap();
+            *n += 1;
+            if *n == 1 {
+                Err(Error::Network("connection reset".into()))
+            } else {
+                Ok("source_id,band,time,mag\n1,G,1000.5,12.0\n".into())
+            }
+        }
+    }
+
+    #[test]
+    fn a_dropped_download_is_tried_again() {
+        let http = FlakyArchive {
+            calls: std::sync::Mutex::new(0),
+        };
+        let ds = load(&http, "Gaia DR3 4066351347261321472").unwrap();
+        assert_eq!(ds.observations.len(), 1);
+        assert_eq!(*http.calls.lock().unwrap(), 2);
     }
 
     #[test]
