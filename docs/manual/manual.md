@@ -90,7 +90,7 @@ To load only some of the data:
 
 | Source | What to do |
 |---|---|
-| **Gaia DR3 epoch photometry** | Type the star name. Click **Load observations**. FeStar shows the G, BP and RP bands. |
+| **Gaia DR4 epoch photometry** | Type the star name or a Gaia DR4 source ID. Click **Load observations**. FeStar shows the G, BP and RP bands. |
 | **BAA VSS database (downloaded file)** | Click **Open the BAA VSS database**. Download the CSV file. Click **Load observations**. Select the file. |
 | **Other file (CSV, text)** | Click **Load observations**. Select the file. FeStar reads AAVSO download files, VStar simple-format files, and CSV or tab-separated files with a JD (or date) column and a magnitude column. |
 

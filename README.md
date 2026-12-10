@@ -14,7 +14,7 @@ Progress against the four-step plan:
    interactive light curve. *Done.*
 2. **Analysis:** period search, phase plots and models, favourite stars.
    *Built, in review.*
-3. **Gaia:** Gaia DR3 epoch photometry for the selected star. *Built, in
+3. **Gaia:** Gaia DR4 epoch photometry for the selected star. *Built, in
    review.*
 4. **AI and packaging:** optional AI help choosing period-search settings and
    explaining results, then a Windows installer. *Not started.*
@@ -27,8 +27,8 @@ can follow.
 - **AAVSO International Database:** type a star name (e.g. `SS Cyg`) and load
   its observations, optionally limited to a JD range. Star details (type,
   period, spectral type, coordinates) come from VSX.
-- **BAA VSS database and Gaia DR3:** download BAA observations as CSV and open
-  the file, or load Gaia epoch photometry (G, BP, RP) for variable stars.
+- **BAA VSS database and Gaia DR4:** download BAA observations as CSV and open
+  the file, or load Gaia DR4 epoch photometry (G, BP, RP) for any star.
 - **Other files:** AAVSO download files, VStar "simple format" files, and most
   CSV or tab-separated files with JD (or UT date) and magnitude columns.
 - **Light curve:** zoom, pan, hover for details of each observation, per-band
